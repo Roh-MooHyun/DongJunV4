@@ -1,7 +1,7 @@
 repeat task.wait() until game:IsLoaded()
 if shared.vape then shared.vape:Uninject() end
 
-local args = nil
+local args = ...
 if type(args) == "table" and args.Username then
 	shared.ValidatedUsername = args.Username
 end
