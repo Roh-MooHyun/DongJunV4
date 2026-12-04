@@ -195,7 +195,7 @@ run(function()
 		return nil
 	end
 
-	AutoGamble = vape.Categories.Minigames:CreateModule({
+	AutoGamble = vape.Categories.Vape:CreateModule({
 		Name = 'AutoGamble',
 		Function = function(callback)
 			if callback then
@@ -948,7 +948,7 @@ run(function()
 		savedFullLeaderboards = nil
 	end
 
-	LeaderboardSpoof = vape.Categories.Minigames:CreateModule({
+	LeaderboardSpoof = vape.Categories.Vape:CreateModule({
 		Name = "LeaderboardSpoof",
 		Function = function(enabled)
 			if enabled then doDispatch() else doRevert() end
@@ -3311,7 +3311,7 @@ run(function()
 		end
 	end
 
-	PlayerProfileSpoof = vape.Categories.Minigames:CreateModule({
+	PlayerProfileSpoof = vape.Categories.Vape:CreateModule({
 		Name = 'PlayerProfileSpoof',
 		Function = function(callback)
 			unhook()
@@ -3440,7 +3440,7 @@ run(function()
         originalWins = nil
     end
 
-    SetPlayerWins = vape.Categories.Minigames:CreateModule({
+    SetPlayerWins = vape.Categories.Vape:CreateModule({
         Name = "SetPlayerWins",
         Function = function(state)
             if state then
@@ -3481,7 +3481,7 @@ run(function()
         DoesExist = nil,
     }
 
-    WinstreakSpoofer = vape.Categories.Minigames:CreateModule({
+    WinstreakSpoofer = vape.Categories.Vape:CreateModule({
         Name = 'WinstreakSpoofer',
         Tooltip = 'Modifies/Adds your winstreak (client‑sided)',
         Function = function(callback)
@@ -3900,7 +3900,7 @@ run(function()
 		end
 	end
 
-	StatsBoardSpoof = vape.Categories.Minigames:CreateModule({
+	StatsBoardSpoof = vape.Categories.Vape:CreateModule({
 		Name = 'StatsBoardSpoof',
 		Function = function(callback)
 			unhook()
@@ -4086,7 +4086,7 @@ run(function()
         end
     end
 
-    LARPKits = vape.Categories.Minigames:CreateModule({
+    LARPKits = vape.Categories.Vape:CreateModule({
         Name = "LARPKits",
         Tooltip = "do u own it or not !!! (client-sided)",
         Function = function(callback)
@@ -4235,7 +4235,7 @@ run(function()
         end
     end
 
-    LARPBedCoins = vape.Categories.Minigames:CreateModule({
+    LARPBedCoins = vape.Categories.Vape:CreateModule({
         Name = "LARPBedCoins",
         Tooltip = "larp ur bed coins",
         Function = function(callback)
