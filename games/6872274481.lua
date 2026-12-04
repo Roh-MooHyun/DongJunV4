@@ -17931,7 +17931,7 @@ run(function()
         end
     end
     
-    BedPlates = vape.Categories.Minigames:CreateModule({
+    BedPlates = vape.Categories.Vape:CreateModule({
         Name = 'BedPlates',
         Function = function(callback)
             if callback then
@@ -18624,7 +18624,7 @@ run(function()
 		return result and result.Instance, result and result.Position
 	end
 
-	Nuker = vape.Categories.Minigames:CreateModule({
+	Nuker = vape.Categories.Vape:CreateModule({
 		Name = 'Nuker',
 		Function = function(callback)
 			local aeroAlive = newRun(Nuker)
@@ -18998,7 +18998,7 @@ run(function()
 	local Color
 	local done = setmetatable({}, {__mode = 'k'})
 	
-	HitColor = vape.Categories.Legit:CreateModule({
+	HitColor = vape.Categories.Vape:CreateModule({
 		Name = 'HitColor',
 		Function = function(callback)
 			if callback then
@@ -19035,7 +19035,7 @@ end)
 run(function()
 	local HitFix
 
-    HitFix = vape.Categories.Legit:CreateModule({
+    HitFix = vape.Categories.Vape:CreateModule({
         Name = 'HitFix',
         Function = function(callback)
             local func = bedwars.SwordController.swingSwordAtMouse
@@ -19112,7 +19112,7 @@ run(function()
 		tab.strokeThickness = on and 1 or false
 	end
 	
-	DamageIndicator = vape.Categories.Legit:CreateModule({
+	DamageIndicator = vape.Categories.Vape:CreateModule({
 		Name = 'DamageIndicator',
 		Function = function(callback)
 			if callback then
@@ -19206,7 +19206,7 @@ run(function()
     local levelMap = {}
     local updaterThread = nil
 
-    DisableStreamer = vape.Categories.Legit:CreateModule({
+    DisableStreamer = vape.Categories.Vape:CreateModule({
         Name = 'DisableStreamer',
         Function = function(callback)
             if callback then
@@ -19319,7 +19319,7 @@ end)
 
 run(function()
 	local WhiteHits
-	WhiteHits = vape.Categories.Legit:CreateModule({
+	WhiteHits = vape.Categories.Vape:CreateModule({
 		Name = "WhiteHits",
 		Function = function(callback)
 			if callback then
@@ -19491,7 +19491,7 @@ run(function()
 		end
 	end
 
-	ContractKits = vape.Categories.Kits:CreateModule({
+	ContractKits = vape.Categories.Vape:CreateModule({
 		Name = 'ContractKitRender',
 		Function = function(enabled)
 			local alive = newRun(ContractKits)
@@ -19618,7 +19618,7 @@ run(function()
         end
     end
     
-    Caitlyn = vape.Categories.Kits:CreateModule({
+    Caitlyn = vape.Categories.Vape:CreateModule({
         Name = 'AutoCaitlyn',
         Function = function(callback)
             local aeroAlive = newRun(Caitlyn)
@@ -19965,7 +19965,7 @@ run(function()
         table.clear(animationDebounce)
     end
 
-    AutoMetal = vape.Categories.Kits:CreateModule({
+    AutoMetal = vape.Categories.Vape:CreateModule({
         Name = 'AutoMetal',
         Function = function(callback)
             if callback then
@@ -20172,7 +20172,7 @@ run(function()
 		dismountRemote = net:WaitForChild('CatWallClimbDismount')
 	end)
 
-	InfStamina = vape.Categories.Kits:CreateModule({
+	InfStamina = vape.Categories.Vape:CreateModule({
 		Name = 'InfStamina',
 		Function = function(callback)
 			local aeroAlive = newRun(InfStamina)
@@ -20328,7 +20328,7 @@ run(function()
 		return order
 	end
 
-	AutoAdetunde = vape.Categories.Kits:CreateModule({
+	AutoAdetunde = vape.Categories.Vape:CreateModule({
 		Name = 'AutoAdetunde',
 		Function = function(callback)
 			local aeroAlive = newRun(AutoAdetunde)
@@ -20551,7 +20551,7 @@ run(function()
 		return 1
 	end
 
-	KaidaKillaura = vape.Categories.Kits:CreateModule({
+	KaidaKillaura = vape.Categories.Vape:CreateModule({
 		Name = 'AutoKaida',
 		Function = function(callback)
 			local aeroAlive = newRun(KaidaKillaura)
@@ -21591,7 +21591,7 @@ run(function()
 		stopDrill()
 	end
 
-	KitSpy = vape.Categories.Kits:CreateModule({
+	KitSpy = vape.Categories.Vape:CreateModule({
 		Name = 'KitSpy',
 		Tooltip = 'shows information about other players using certain kits',
 		Function = function(enabled)
@@ -21996,7 +21996,7 @@ run(function()
 		end)
 	end
 
-    StarCollector = vape.Categories.Kits:CreateModule({
+    StarCollector = vape.Categories.Vape:CreateModule({
         Name = 'AutoStar',
         Function = function(callback)
             if callback then
@@ -22149,7 +22149,7 @@ run(function()
         return nil
     end
 
-    autoZenoModule = vape.Categories.Kits:CreateModule({
+    autoZenoModule = vape.Categories.Vape:CreateModule({
         Name = 'AutoZeno',
         Function = function(callback)
             local aeroAlive = newRun(autoZenoModule)
@@ -22818,7 +22818,7 @@ run(function()
         end)
     end
 
-    Beekeeper = vape.Categories.Kits:CreateModule({
+    Beekeeper = vape.Categories.Vape:CreateModule({
         Name = 'AutoBeekeeper',
         Function = function(callback)
             if callback then
@@ -23359,7 +23359,7 @@ run(function()
 		end)
 	end
 
-	AutoDavey = vape.Categories.Kits:CreateModule({
+	AutoDavey = vape.Categories.Vape:CreateModule({
 		Name = 'AutoDavey',
 		Function = function(callback)
 			if callback then
@@ -23911,7 +23911,7 @@ run(function()
 		end
 	end
 
-	KitESP = vape.Categories.Kits:CreateModule({
+	KitESP = vape.Categories.Vape:CreateModule({
 		Name = 'KitESP',
 		Function = function(callback)
 			local aeroAlive = newRun(KitESP)
@@ -25030,7 +25030,7 @@ run(function()
 		end
 	end
 
-	AutoKit = vape.Categories.Kits:CreateModule({
+	AutoKit = vape.Categories.Vape:CreateModule({
 		Name = 'AutoKit',
 		Function = function(Callback)
 			local aeroAlive = newRun(AutoKit)
