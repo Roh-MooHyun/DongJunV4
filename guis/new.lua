@@ -7319,12 +7319,6 @@ mainapi:CreateCategory({
 	Size = UDim2.fromOffset(15, 14)
 })
 mainapi:CreateCategory({
-	Name = 'Legit',
-	Icon = getcustomasset('newvape/assets/new/legit.png'),
-	Size = UDim2.fromOffset(24,16),
-	Position = UDim2.fromOffset(10,13)
-})
-mainapi:CreateCategory({
 	Name = 'Utility',
 	Icon = getcustomasset('newvape/assets/new/utilityicon.png'),
 	Size = UDim2.fromOffset(15, 14)
@@ -7340,19 +7334,29 @@ mainapi:CreateCategory({
 	Size = UDim2.fromOffset(15, 14)
 })
 mainapi:CreateCategory({
-	Name = 'Minigames',
-	Icon = getcustomasset('newvape/assets/new/miniicon.png'),
-	Size = UDim2.fromOffset(19, 12)
-})
-mainapi:CreateCategory({
-	Name = 'Kits',
+	Name = 'Vape',
 	Icon = getcustomasset('newvape/assets/new/vape.png'),
 	Size = UDim2.fromOffset(20, 18)
 })
-mainapi:CreateCategory({
-	Name = 'BoostFPS',
-	Icon = getcustomasset('newvape/assets/new/edit.png'),
-	Size = UDim2.fromOffset(20, 18)
+
+-- Legacy module category names resolve to the single Vape tab.
+-- __index keeps aliases out of table iteration and profile serialization.
+local categoryAliases = {Legit = true, Minigames = true, Kits = true, BoostFPS = true}
+local existingCategoryMeta = getmetatable(mainapi.Categories)
+setmetatable(mainapi.Categories, {
+	__index = function(categories, key)
+		if categoryAliases[key] then
+			return rawget(categories, 'Vape')
+		end
+		if existingCategoryMeta and existingCategoryMeta.__index then
+			if type(existingCategoryMeta.__index) == 'function' then
+				return existingCategoryMeta.__index(categories, key)
+			elseif type(existingCategoryMeta.__index) == 'table' then
+				return existingCategoryMeta.__index[key]
+			end
+		end
+	end,
+	__newindex = existingCategoryMeta and existingCategoryMeta.__newindex
 })
 mainapi.Categories.Main:CreateDivider('misc')
 
@@ -8476,7 +8480,7 @@ guipane:CreateButton({
 			UtilityCategory = 5,
 			WorldCategory = 6,
 			InventoryCategory = 7,
-			MinigamesCategory = 8,
+			VapeCategory = 8,
 			FriendsCategory = 9,
 			ProfilesCategory = 10
 		}
