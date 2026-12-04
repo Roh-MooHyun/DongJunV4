@@ -131,6 +131,10 @@ local function migrateProfiles()
 end
 pcall(migrateProfiles)
 
+if type(args) == 'table' and args.GuiMode then
+	saveGuiMode(args.GuiMode)
+end
+
 local gui = readSavedGuiMode() or normalizeGuiMode(shared.DongJunGuiMode) or 'new'
 saveGuiMode(gui)
 
@@ -149,6 +153,14 @@ local function switchGuiMode(nextMode)
 			vape:Save()
 		end
 	end)
+	pcall(function()
+		if vape and vape.Uninject then
+			vape:Uninject()
+		end
+	end)
+	if shared.vape == vape then
+		shared.vape = nil
+	end
 	task.defer(function()
 		local ok, err = pcall(function()
 			_realLoadstring(downloadFile('newvape/main.lua'), 'main')({
@@ -165,7 +177,11 @@ local function switchGuiMode(nextMode)
 end
 
 local function attachGuiModeSwitcher(ui)
-	if not ui then return end
+	if not ui or not ui.Categories or not ui.Categories.Main then
+		warn('[DongJunV4] GUI Style selector unavailable: Main settings category missing')
+		return
+	end
+
 	ui.SetGuiMode = function(_, mode)
 		switchGuiMode(mode)
 	end
@@ -180,31 +196,30 @@ local function attachGuiModeSwitcher(ui)
 		end
 	end
 
-	local targetCategory = ui.Categories and (ui.Categories.GUI or ui.Categories.Settings or ui.Categories.Utility)
-	if targetCategory and type(targetCategory.CreateOptionsButton) == 'function' then
-		pcall(function()
-			-- Keep this as a passive options entry. A toggle callback here can fire
-			-- during menu initialization and accidentally reload the whole client.
-			local modeButton = targetCategory:CreateOptionsButton({
-				Name = 'GUI Style'
-			})
-			if modeButton and type(modeButton.CreateDropdown) == 'function' then
-				modeButton:CreateDropdown({
-					Name = 'Theme',
-					List = {'V4', 'Lite'},
-					Default = gui == 'lite' and 'Lite' or 'V4',
-					Function = function(value)
-						if type(value) == 'string' then
-							local selected = normalizeGuiMode(value)
-							if selected and selected ~= gui then
-								switchGuiMode(selected)
-							end
-						end
-					end
-				})
-			end
-		end)
+	-- The GUI API exposes settings panes through Categories.Main.
+	-- CreateOptionsButton is not part of this GUI API and silently failed.
+	local ok, pane = pcall(function()
+		return ui.Categories.Main:CreateSettingsPane({Name = 'GUI Style'})
+	end)
+	if not ok or not pane or type(pane.CreateDropdown) ~= 'function' then
+		warn('[DongJunV4] GUI Style selector could not be created')
+		return
 	end
+
+	local options = gui == 'lite' and {'Lite', 'V4'} or {'V4', 'Lite'}
+	pane:CreateDropdown({
+		Name = 'Interface',
+		List = options,
+		Tooltip = 'Choose between the DongJunV4 interface and the Lite interface.',
+		Function = function(value, mouse)
+			if mouse and type(value) == 'string' then
+				local selected = normalizeGuiMode(value)
+				if selected and selected ~= gui then
+					switchGuiMode(selected)
+				end
+			end
+		end
+	})
 end
 
 local function finishLoading()
