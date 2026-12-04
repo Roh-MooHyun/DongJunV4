@@ -36,18 +36,14 @@ local function wipeFolder(path)
 end
 
 for _, folder in {'newvape', 'newvape/games', 'newvape/profiles', 'newvape/assets', 'newvape/libraries', 'newvape/guis'} do
-	if not isfolder(folder) then
-		makefolder(folder)
-	end
+	if not isfolder(folder) then makefolder(folder) end
 end
 
 local function downloadPremadeProfiles(commit)
 	local httpService = game:GetService('HttpService')
 	if isfolder('newvape/profiles/premade') then
 		for _, file in listfiles('newvape/profiles/premade') do
-			pcall(function()
-				if isfile(file) then delfile(file) end
-			end)
+			pcall(function() if isfile(file) then delfile(file) end end)
 		end
 	else
 		makefolder('newvape/profiles/premade')
@@ -56,21 +52,15 @@ local function downloadPremadeProfiles(commit)
 		return game:HttpGet('https://api.github.com/repos/Roh-MooHyun/DongJunV4/contents/profiles/premade?ref=' .. commit)
 	end)
 	if success and response then
-		local ok, files = pcall(function()
-			return httpService:JSONDecode(response)
-		end)
+		local ok, files = pcall(function() return httpService:JSONDecode(response) end)
 		if ok and type(files) == 'table' then
 			for _, file in pairs(files) do
 				if file.name and file.name:find('.txt') and file.name ~= 'commit.txt' then
 					local baseName = (file.name:match('^(.-)%.txt$') or file.name):gsub('%d+$', '')
 					local fileId = (game.GameId == 2619619496) and game.GameId or game.PlaceId
 					local filePath = 'newvape/profiles/premade/' .. baseName .. tostring(fileId) .. '.txt'
-					local ds, dc = pcall(function()
-						return game:HttpGet(file.download_url, true)
-					end)
-					if ds and dc and dc ~= '404: Not Found' then
-						writefile(filePath, dc)
-					end
+					local ds, dc = pcall(function() return game:HttpGet(file.download_url, true) end)
+					if ds and dc and dc ~= '404: Not Found' then writefile(filePath, dc) end
 				end
 			end
 		end
@@ -78,55 +68,26 @@ local function downloadPremadeProfiles(commit)
 end
 
 if not shared.VapeDeveloper then
-	local _, subbed = pcall(function()
-		return game:HttpGet('https://github.com/Roh-MooHyun/DongJunV4')
-	end)
 	local commit = 'main'
 	local ok, res = pcall(function()
 		return game:HttpGet('https://api.github.com/repos/Roh-MooHyun/DongJunV4/commits/main', true)
 	end)
 	if ok and res then
 		local h = res:match('"sha":"([a-f0-9]+)"')
-		if h and #h == 40 then
-			commit = h
-		end
+		if h and #h == 40 then commit = h end
 	end
 	if commit ~= 'main' and (isfile('newvape/profiles/commit.txt') and readfile('newvape/profiles/commit.txt') or '') ~= commit then
 		wipeFolder('newvape')
 		wipeFolder('newvape/games')
 		wipeFolder('newvape/guis')
-		pcall(function()
-			if isfile('newvape/guis/new.lua') then delfile('newvape/guis/new.lua') end
-		end)
 		wipeFolder('newvape/libraries')
-		if isfolder('newvape/profiles/premade') then
-			for _, file in listfiles('newvape/profiles/premade') do
-				pcall(function()
-					if isfile(file) then delfile(file) end
-				end)
-			end
-		end
 	end
 	writefile('newvape/profiles/commit.txt', commit)
 	pcall(downloadPremadeProfiles, commit)
 end
 
-local function getGuiMode()
-	local path = 'newvape/profiles/guimode.txt'
-	if isfile(path) then
-		local mode = readfile(path):gsub('%s+', '')
-		if mode == 'Lite' or mode == 'V4' then
-			return mode
-		end
-	end
-	writefile(path, 'V4')
-	return 'V4'
-end
-
-local selectedGuiMode = getGuiMode()
-shared.DongJunGuiMode = selectedGuiMode
-
 return loadstring(downloadFile('newvape/main.lua'), 'main')({
-	Username = shared.ValidatedUsername,
-	GuiMode = selectedGuiMode
+	Username = (_args and _args.Username) or shared.ValidatedUsername,
+	Closet = _args and _args.Closet,
+	GuiMode = _args and _args.GuiMode
 })
