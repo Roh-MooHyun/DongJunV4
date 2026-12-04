@@ -139,25 +139,25 @@ local function switchGuiMode(nextMode)
 	if not normalized or normalized == gui then
 		return
 	end
+	if shared.DongJunGuiSwitching then
+		return
+	end
+	shared.DongJunGuiSwitching = true
 	saveGuiMode(normalized)
-	shared.vapereload = true
 	pcall(function()
 		if vape and vape.Save then
 			vape:Save()
 		end
 	end)
 	task.defer(function()
-		pcall(function()
-			if shared.vape and shared.vape.Uninject then
-				shared.vape:Uninject()
-			end
-		end)
 		local ok, err = pcall(function()
 			_realLoadstring(downloadFile('newvape/main.lua'), 'main')({
 				Username = shared.ValidatedUsername,
 				GuiMode = normalized == 'lite' and 'Lite' or 'V4'
 			})
 		end)
+		shared.DongJunGuiSwitching = nil
+		shared.vapereload = nil
 		if not ok then
 			warn('[DongJunV4] Failed to switch GUI mode: ' .. tostring(err))
 		end
@@ -183,21 +183,23 @@ local function attachGuiModeSwitcher(ui)
 	local targetCategory = ui.Categories and (ui.Categories.GUI or ui.Categories.Settings or ui.Categories.Utility)
 	if targetCategory and type(targetCategory.CreateOptionsButton) == 'function' then
 		pcall(function()
+			-- Keep this as a passive options entry. A toggle callback here can fire
+			-- during menu initialization and accidentally reload the whole client.
 			local modeButton = targetCategory:CreateOptionsButton({
-				Name = 'GuiMode',
-				Function = function(callback)
-					if callback then
-						switchGuiMode(gui == 'lite' and 'new' or 'lite')
-					end
-				end
+				Name = 'GUI Style'
 			})
 			if modeButton and type(modeButton.CreateDropdown) == 'function' then
 				modeButton:CreateDropdown({
 					Name = 'Theme',
 					List = {'V4', 'Lite'},
 					Default = gui == 'lite' and 'Lite' or 'V4',
-					Function = function(val)
-						switchGuiMode(val)
+					Function = function(value)
+						if type(value) == 'string' then
+							local selected = normalizeGuiMode(value)
+							if selected and selected ~= gui then
+								switchGuiMode(selected)
+							end
+						end
 					end
 				})
 			end
