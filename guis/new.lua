@@ -9568,7 +9568,7 @@ function mainapi:InitLiteUI()
 	root.ClipsDescendants = false
 	root.Parent = scaledgui
 	addCorner(root, UDim.new(0, 8))
-	makeDraggable(root)
+	-- Lite uses a dedicated header drag handler below to avoid the legacy draggable helper snapping to a stale origin.
 	local rootScale = Instance.new('UIScale')
 	rootScale.Name = 'LiteScale'
 	rootScale.Scale = math.clamp(self.LiteUIScaleValue or 1, 0.7, 1.3)
@@ -9618,6 +9618,7 @@ function mainapi:InitLiteUI()
 			end
 		end
 		if record.window then record.window:Destroy() end
+		if record.shadow then record.shadow:Destroy() end
 		liteSettingsWindows[module] = nil
 	end
 	local function closeAllLiteSettings()
@@ -9678,8 +9679,10 @@ function mainapi:InitLiteUI()
 		local existing = liteSettingsWindows[module]
 		if existing and existing.window and existing.window.Parent then
 			if toggleExisting then restoreLiteModuleSettings(module) else
-				liteSettingsZ += 1
-				existing.window.ZIndex = liteSettingsZ
+				liteSettingsZ += 10
+				if existing.shadow then existing.shadow.ZIndex = liteSettingsZ end
+				existing.window.ZIndex = liteSettingsZ + 1
+				for _, obj in ipairs(existing.window:GetDescendants()) do if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, liteSettingsZ + 2) end end
 				existing.window.Visible = true
 			end
 			return existing.window
@@ -9691,6 +9694,16 @@ function mainapi:InitLiteUI()
 		local factor = math.clamp(self.LiteUIScaleValue or 1, 0.7, 1.3)
 		local x = math.clamp(root.AbsolutePosition.X + root.AbsoluteSize.X + 12, 8, math.max(8, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1920) - width - 8))
 		local y = math.clamp(root.AbsolutePosition.Y + 12, 8, math.max(8, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 1080) - height - 8))
+		local shadow = Instance.new('Frame')
+		shadow.Name = 'LiteSettingsShadow_' .. tostring(module.Name or 'Module'):gsub('[^%w_]', '')
+		shadow.Size = UDim2.fromOffset(width / factor, height / factor)
+		shadow.Position = UDim2.fromOffset(x / factor + 5, y / factor + 5)
+		shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		shadow.BackgroundTransparency = 0.48
+		shadow.BorderSizePixel = 0
+		shadow.ZIndex = liteSettingsZ + 1
+		shadow.Parent = overlayLayer
+		addCorner(shadow, UDim.new(0, 7))
 		local window = Instance.new('Frame')
 		window.Name = 'LiteSettings_' .. tostring(module.Name or 'Module'):gsub('[^%w_]', '')
 		window.Size = UDim2.fromOffset(width / factor, height / factor)
@@ -9699,10 +9712,16 @@ function mainapi:InitLiteUI()
 		window.BorderSizePixel = 0
 		window.ClipsDescendants = true
 		window.Visible = true
-		liteSettingsZ += 1
-		window.ZIndex = liteSettingsZ
+		liteSettingsZ += 10
+		shadow.ZIndex = liteSettingsZ
+		window.ZIndex = liteSettingsZ + 1
 		window.Parent = overlayLayer
 		addCorner(window, UDim.new(0, 7))
+		local outline = Instance.new('UIStroke')
+		outline.Color = color.Light(uipallet.Main, 0.16)
+		outline.Transparency = 0.55
+		outline.Thickness = 1
+		outline.Parent = window
 		local header = Instance.new('Frame')
 		header.Size = UDim2.new(1, 0, 0, 42)
 		header.BackgroundTransparency = 1
@@ -9742,6 +9761,7 @@ function mainapi:InitLiteUI()
 		scroll.Parent = window
 		local record = {
 			window = window,
+			shadow = shadow,
 			originalParent = children.Parent,
 			originalPosition = children.Position,
 			originalSize = children.Size,
@@ -9770,20 +9790,23 @@ function mainapi:InitLiteUI()
 		updateCanvas()
 		-- Drag only from the title bar. Existing overlapping windows are allowed
 		-- at spawn, but a drag cannot increase overlap with another window.
-		local dragging, dragStart, startPos = false, nil, nil
+		local dragging, dragStart, startAbs = false, nil, nil
 		header.Active = true
 		header.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 then
 				dragging = true
 				dragStart = input.Position
-				startPos = window.Position
+				startAbs = window.AbsolutePosition
+				liteSettingsZ += 10
+				shadow.ZIndex = liteSettingsZ
+				window.ZIndex = liteSettingsZ + 1
+				for _, obj in ipairs(window:GetDescendants()) do if obj:IsA('GuiObject') then obj.ZIndex = liteSettingsZ + 2 end end
 			end
 		end)
 		local dragChanged = inputService.InputChanged:Connect(function(input)
 			if not dragging or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
 			local delta = input.Position - dragStart
-			local candidate = UDim2.fromOffset(startPos.X.Offset + delta.X / factor, startPos.Y.Offset + delta.Y / factor)
-			local absX, absY = candidate.X.Offset * factor, candidate.Y.Offset * factor
+			local absX, absY = startAbs.X + delta.X, startAbs.Y + delta.Y
 			local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
 			absX = math.clamp(absX, 4, math.max(4, viewport.X - window.AbsoluteSize.X - 4))
 			absY = math.clamp(absY, 4, math.max(4, viewport.Y - window.AbsoluteSize.Y - 4))
@@ -9801,13 +9824,20 @@ function mainapi:InitLiteUI()
 					if after > before then allowed = false break end
 				end
 			end
-			if allowed then window.Position = UDim2.fromOffset(absX / factor, absY / factor) end
+			if allowed then
+				local parentPos = overlayLayer.AbsolutePosition
+				window.Position = UDim2.fromOffset((absX - parentPos.X) / factor, (absY - parentPos.Y) / factor)
+				shadow.Position = UDim2.fromOffset(window.Position.X.Offset + 5, window.Position.Y.Offset + 5)
+				startAbs = Vector2.new(absX, absY)
+				dragStart = input.Position
+			end
 		end)
 		local dragEnded = inputService.InputEnded:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
 		end)
 		window.Destroying:Connect(function() dragChanged:Disconnect(); dragEnded:Disconnect() end)
 		close.MouseButton1Click:Connect(function() restoreLiteModuleSettings(module) end)
+		shadow.Position = UDim2.fromOffset(x / factor + 5, y / factor + 5)
 		tween:Tween(window, uipallet.Tween, {Position = UDim2.fromOffset(x / factor, y / factor)})
 		return window
 	end
@@ -9821,10 +9851,10 @@ function mainapi:InitLiteUI()
 	header.BackgroundTransparency = 1
 	header.Parent = root
 	local brand = Instance.new('TextLabel')
-	brand.Size = UDim2.fromOffset(170, 32)
+	brand.Size = UDim2.fromOffset(220, 32)
 	brand.Position = UDim2.fromOffset(20, 11)
 	brand.BackgroundTransparency = 1
-	brand.Text = 'DONGJUNV4  /  LITE'
+	brand.Text = 'Vape V4 CC'
 	brand.TextColor3 = uipallet.Text
 	brand.TextSize = 15
 	brand.FontFace = uipallet.FontSemiBold
@@ -9840,7 +9870,7 @@ function mainapi:InitLiteUI()
 	close.FontFace = uipallet.Font
 	close.Parent = header
 	addCorner(close, UDim.new(0, 5))
-	close.MouseButton1Click:Connect(function() self.GuiOpen = false; root.Visible = false; if self.CloseLiteDetails then self:CloseLiteDetails() end end)
+	close.MouseButton1Click:Connect(function() self.GuiOpen = false; root.Visible = false; if self.LiteOverlayLayer then self.LiteOverlayLayer.Visible = false end end)
 	local modeButton = Instance.new('TextButton')
 	modeButton.Size = UDim2.fromOffset(92, 30)
 	modeButton.Position = UDim2.new(1, -148, 0, 11)
@@ -9854,6 +9884,40 @@ function mainapi:InitLiteUI()
 	modeButton.MouseButton1Click:Connect(function()
 		if self.SwitchGuiMode then self:SwitchGuiMode('V4') else self:SetGuiMode('V4') end
 	end)
+	-- Stable Lite window dragging: use the actual pointer delta, not the old helper's stale origin.
+	local rootDragging, rootDragStart, rootStartPos = false, nil, nil
+	header.Active = true
+	header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			local pointer = input.Position
+			local function inside(guiObject)
+				local pos, size = guiObject.AbsolutePosition, guiObject.AbsoluteSize
+				return pointer.X >= pos.X and pointer.X <= pos.X + size.X and pointer.Y >= pos.Y and pointer.Y <= pos.Y + size.Y
+			end
+			if inside(close) or inside(modeButton) then return end
+			rootDragging = true
+			rootDragStart = input.Position
+			rootStartPos = root.Position
+		end
+	end)
+	local rootDragChanged = inputService.InputChanged:Connect(function(input)
+		if not rootDragging or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+		local delta = input.Position - rootDragStart
+		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+		local currentAbs = root.AbsolutePosition
+		local desiredX = math.clamp(currentAbs.X + delta.X, 4, math.max(4, viewport.X - root.AbsoluteSize.X - 4))
+		local desiredY = math.clamp(currentAbs.Y + delta.Y, 4, math.max(4, viewport.Y - root.AbsoluteSize.Y - 4))
+		local parentPos, parentSize = scaledgui.AbsolutePosition, scaledgui.AbsoluteSize
+		local parentScale = math.max(scale.Scale, 0.01)
+		local centerX = parentPos.X + parentSize.X * 0.5
+		local centerY = parentPos.Y + parentSize.Y * 0.5
+		root.Position = UDim2.new(0.5, (desiredX + root.AbsoluteSize.X * 0.5 - centerX) / parentScale, 0.5, (desiredY + root.AbsoluteSize.Y * 0.5 - centerY) / parentScale)
+		rootDragStart = input.Position
+	end)
+	local rootDragEnded = inputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then rootDragging = false end
+	end)
+	root.Destroying:Connect(function() rootDragChanged:Disconnect(); rootDragEnded:Disconnect() end)
 
 	local sidebar = Instance.new('Frame')
 	sidebar.Name = 'Sidebar'
@@ -9977,11 +10041,23 @@ function mainapi:InitLiteUI()
 	scaleFill.ZIndex = 77
 	scaleFill.Parent = scaleTrack
 	addCorner(scaleFill, UDim.new(1, 0))
+	local scaleKnob = Instance.new('Frame')
+	scaleKnob.Name = 'ScaleKnob'
+	scaleKnob.Size = UDim2.fromOffset(12, 12)
+	scaleKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+	scaleKnob.Position = UDim2.new((math.clamp(self.LiteUIScaleValue or 1, 0.7, 1.3) - 0.7) / 0.6, 0, 0.5, 0)
+	scaleKnob.BackgroundColor3 = uipallet.Main
+	scaleKnob.BorderSizePixel = 0
+	scaleKnob.ZIndex = 78
+	scaleKnob.Parent = scaleTrack
+	addCorner(scaleKnob, UDim.new(1, 0))
 	local function setLiteScale(value)
 		self.LiteUIScaleValue = math.clamp(math.floor(value * 100 + 0.5) / 100, 0.7, 1.3)
 		if self.ApplyLiteUIScale then self:ApplyLiteUIScale() end
 		scaleCaption.Text = 'UI Scale     ' .. tostring(math.floor(self.LiteUIScaleValue * 100 + 0.5)) .. '%'
-		scaleFill.Size = UDim2.fromScale((self.LiteUIScaleValue - 0.7) / 0.6, 1)
+		local ratio = (self.LiteUIScaleValue - 0.7) / 0.6
+		scaleFill.Size = UDim2.fromScale(ratio, 1)
+		scaleKnob.Position = UDim2.new(ratio, 0, 0.5, 0)
 	end
 	setLiteScale(self.LiteUIScaleValue or 1)
 	scaleMinus.MouseButton1Click:Connect(function() setLiteScale((self.LiteUIScaleValue or 1) - 0.05) end)
@@ -10380,7 +10456,7 @@ function mainapi:SetGuiMode(mode)
 			end
 		end
 	end
-	if self.CloseAllLiteSettings then self:CloseAllLiteSettings() end
+	if self.LiteOverlayLayer then self.LiteOverlayLayer.Visible = lite and (self.GuiOpen == true) or false end
 	for _, overlay in ipairs({self.TextGUIOverlay, self.TargetInfoOverlay}) do
 		if overlay and overlay.Object then
 			overlay.Object.Parent = (lite and self.LiteOverlayLayer) or scaledgui
@@ -10394,12 +10470,11 @@ end
 
 function mainapi:ToggleGUI()
 	self.GuiOpen = not self.GuiOpen
-	if not self.GuiOpen then
-		if self.CloseAllLiteSettings then self:CloseAllLiteSettings() end
-	end
 	if self.GuiMode == 'Lite' then
+		if self.LiteOverlayLayer then self.LiteOverlayLayer.Visible = self.GuiOpen end
 		self:InitLiteUI()
 		self.LiteWindow.Visible = self.GuiOpen
+		if self.LiteOverlayLayer then self.LiteOverlayLayer.Visible = self.GuiOpen end
 		if clickgui then clickgui.Visible = false end
 	else
 		if clickgui then clickgui.Visible = self.GuiOpen end
