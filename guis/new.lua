@@ -10173,20 +10173,38 @@ function mainapi:InitLiteUI()
 	content.Position = UDim2.fromOffset(202, 58)
 	content.BackgroundTransparency = 1
 	content.Parent = root
+	-- Search Modules lives at the top of the Lite sidebar, with the original Vape search icon.
+	local searchHolder = Instance.new('Frame')
+	searchHolder.Name = 'SearchModules'
+	searchHolder.Size = UDim2.new(1, 0, 0, 36)
+	searchHolder.LayoutOrder = 0
+	searchHolder.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
+	searchHolder.BorderSizePixel = 0
+	searchHolder.Parent = sidebar
+	addCorner(searchHolder, UDim.new(0, 5))
+	local searchIcon = Instance.new('ImageLabel')
+	searchIcon.Name = 'SearchIcon'
+	searchIcon.Size = UDim2.fromOffset(15, 15)
+	searchIcon.Position = UDim2.fromOffset(10, 10)
+	searchIcon.BackgroundTransparency = 1
+	searchIcon.Image = getcustomasset('newvape/assets/new/search.png')
+	searchIcon.ImageColor3 = color.Dark(uipallet.Text, 0.18)
+	searchIcon.Parent = searchHolder
 	local search = Instance.new('TextBox')
 	search.Name = 'Search'
-	search.Size = UDim2.new(1, 0, 0, 36)
-	search.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
+	search.Size = UDim2.new(1, -34, 1, 0)
+	search.Position = UDim2.fromOffset(32, 0)
+	search.BackgroundTransparency = 1
 	search.BorderSizePixel = 0
-	search.PlaceholderText = 'Search modules...'
+	search.PlaceholderText = 'Search Modules'
 	search.PlaceholderColor3 = color.Dark(uipallet.Text, 0.35)
 	search.Text = ''
 	search.TextColor3 = uipallet.Text
-	search.TextSize = 13
+	search.TextSize = 12
+	search.TextXAlignment = Enum.TextXAlignment.Left
 	search.FontFace = uipallet.Font
 	search.ClearTextOnFocus = false
-	search.Parent = content
-	addCorner(search, UDim.new(0, 5))
+	search.Parent = searchHolder
 	local heading = Instance.new('TextLabel')
 	heading.Name = 'CategoryTitle'
 	heading.Size = UDim2.new(1, 0, 0, 30)
@@ -10218,6 +10236,16 @@ function mainapi:InitLiteUI()
 	end)
 
 	local categories = {'Combat', 'Blatant', 'Render', 'Utility', 'World', 'Inventory', 'Vape', 'Favorites'}
+	local categoryIcons = {
+		Combat = 'combaticon.png',
+		Blatant = 'blatanticon.png',
+		Render = 'rendericon.png',
+		Utility = 'utilityicon.png',
+		World = 'worldicon.png',
+		Inventory = 'inventoryicon.png',
+		Vape = 'guivape.png',
+		Favorites = 'pin.png'
+	}
 	local selected = 'Combat'
 	local navButtons = {}
 	local cards = {}
@@ -10425,13 +10453,32 @@ function mainapi:InitLiteUI()
 		button.LayoutOrder = i
 		button.BackgroundColor3 = Color3.new(0, 0, 0)
 		button.BackgroundTransparency = 1
-		button.Text = '   ' .. name
+		button.Text = ''
 		button.TextColor3 = color.Dark(uipallet.Text, 0.05)
 		button.TextSize = 13
 		button.FontFace = uipallet.Font
 		button.TextXAlignment = Enum.TextXAlignment.Left
 		button.Parent = sidebar
 		addCorner(button, UDim.new(0, 5))
+		local categoryIcon = Instance.new('ImageLabel')
+		categoryIcon.Name = 'CategoryIcon'
+		categoryIcon.Size = UDim2.fromOffset(16, 16)
+		categoryIcon.Position = UDim2.fromOffset(11, 10)
+		categoryIcon.BackgroundTransparency = 1
+		categoryIcon.Image = getcustomasset('newvape/assets/new/' .. (categoryIcons[name] or 'miniicon.png'))
+		categoryIcon.ImageColor3 = color.Dark(uipallet.Text, 0.08)
+		categoryIcon.Parent = button
+		local categoryLabel = Instance.new('TextLabel')
+		categoryLabel.Name = 'CategoryLabel'
+		categoryLabel.Size = UDim2.new(1, -40, 1, 0)
+		categoryLabel.Position = UDim2.fromOffset(37, 0)
+		categoryLabel.BackgroundTransparency = 1
+		categoryLabel.Text = name
+		categoryLabel.TextColor3 = color.Dark(uipallet.Text, 0.05)
+		categoryLabel.TextSize = 13
+		categoryLabel.FontFace = uipallet.Font
+		categoryLabel.TextXAlignment = Enum.TextXAlignment.Left
+		categoryLabel.Parent = button
 		button.MouseButton1Click:Connect(function() selectCategory(name) end)
 		navButtons[name] = button
 	end
