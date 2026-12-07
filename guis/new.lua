@@ -5295,9 +5295,10 @@ function mainapi:CreateCategory(categorysettings)
 			for _, item in shadow:GetDescendants() do
 				if item:IsA('GuiObject') then item.ZIndex = 61 end
 			end
-			settingspane.Position = UDim2.new(1, -220, 0, 0)
+			settingspane.Size = UDim2.new(0, 260, 1, 0)
+			settingspane.Position = UDim2.new(1, 260, 0, 0)
 			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
-			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -220, 0, 0)})
+			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -260, 0, 0)})
 		end
 		mainapi.Modules[modulesettings.Name] = moduleapi
 
@@ -6641,9 +6642,10 @@ function mainapi:CreateLegit()
 			for _, item in shadow:GetDescendants() do
 				if item:IsA('GuiObject') then item.ZIndex = 61 end
 			end
-			settingspane.Position = UDim2.new(1, -220, 0, 0)
+			settingspane.Size = UDim2.new(0, 260, 1, 0)
+			settingspane.Position = UDim2.new(1, 260, 0, 0)
 			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
-			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -220, 0, 0)})
+			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -260, 0, 0)})
 		end
 		legitapi.Modules[modulesettings.Name] = moduleapi
 
@@ -8596,6 +8598,7 @@ local textgui = mainapi:CreateOverlay({
 		mainapi:UpdateTextGUI()
 	end
 })
+mainapi.TextGUIOverlay = textgui
 local textguisort = textgui:CreateDropdown({
 	Name = 'Sort',
 	List = {'Alphabetical', 'Length'},
@@ -9569,6 +9572,39 @@ function mainapi:InitLiteUI()
 	navPadding.PaddingRight = UDim.new(0, 9)
 	navPadding.Parent = sidebar
 
+	local footer = Instance.new('Frame')
+	footer.Name = 'LegacyTools'
+	footer.Size = UDim2.new(1, -18, 0, 76)
+	footer.Position = UDim2.new(0, 20, 1, -86)
+	footer.BackgroundColor3 = color.Light(uipallet.Main, 0.035)
+	footer.BorderSizePixel = 0
+	footer.Parent = root
+	addCorner(footer, UDim.new(0, 6))
+	local footerTitle = Instance.new('TextLabel')
+	footerTitle.Size = UDim2.new(1, -14, 0, 18)
+	footerTitle.Position = UDim2.fromOffset(8, 4)
+	footerTitle.BackgroundTransparency = 1
+	footerTitle.Text = 'VAPE TOOLS'
+	footerTitle.TextColor3 = color.Dark(uipallet.Text, 0.12)
+	footerTitle.TextSize = 10
+	footerTitle.FontFace = uipallet.FontSemiBold
+	footerTitle.TextXAlignment = Enum.TextXAlignment.Left
+	footerTitle.Parent = footer
+	local textGuiButton = Instance.new('TextButton')
+	textGuiButton.Size = UDim2.new(1, -14, 0, 24)
+	textGuiButton.Position = UDim2.fromOffset(7, 25)
+	textGuiButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	textGuiButton.BorderSizePixel = 0
+	textGuiButton.Text = 'Text GUI  •  toggle'
+	textGuiButton.TextColor3 = uipallet.Text
+	textGuiButton.TextSize = 11
+	textGuiButton.FontFace = uipallet.Font
+	textGuiButton.Parent = footer
+	addCorner(textGuiButton, UDim.new(0, 4))
+	textGuiButton.MouseButton1Click:Connect(function()
+		local overlay = self.TextGUIOverlay
+		if overlay and overlay.Button then overlay.Button:Toggle() end
+	end)
 	local content = Instance.new('Frame')
 	content.Name = 'Content'
 	content.Size = UDim2.new(1, -212, 1, -66)
@@ -9610,13 +9646,12 @@ function mainapi:InitLiteUI()
 	list.ScrollBarImageTransparency = 0.5
 	list.CanvasSize = UDim2.new()
 	list.Parent = content
-	local grid = Instance.new('UIGridLayout')
-	grid.CellSize = UDim2.fromOffset(205, 62)
-	grid.CellPadding = UDim2.fromOffset(9, 9)
-	grid.SortOrder = Enum.SortOrder.LayoutOrder
-	grid.Parent = list
-	grid:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
-		list.CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 8)
+	local rows = Instance.new('UIListLayout')
+	rows.Padding = UDim.new(0, 8)
+	rows.SortOrder = Enum.SortOrder.LayoutOrder
+	rows.Parent = list
+	rows:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
+		list.CanvasSize = UDim2.fromOffset(0, rows.AbsoluteContentSize.Y + 8)
 	end)
 
 	local categories = {'Combat', 'Blatant', 'Render', 'Utility', 'World', 'Inventory', 'Vape', 'Favorites'}
@@ -9649,6 +9684,7 @@ function mainapi:InitLiteUI()
 		card.Toggle.BackgroundColor3 = enabled and Color3.fromRGB(35, 135, 95) or color.Light(uipallet.Main, 0.10)
 		card.NameLabel.TextColor3 = enabled and uipallet.Text or color.Dark(uipallet.Text, 0.10)
 		card.Favorite.Text = (module.LitePinned or module.Pinned) and '★' or '☆'
+		if card.Keybind then card.Keybind.Text = (#(module.Bind or {}) > 0 and table.concat(module.Bind, ' + ') or 'Set keybind') end
 	end
 	local function clearCards()
 		for _, child in list:GetChildren() do
@@ -9676,8 +9712,8 @@ function mainapi:InitLiteUI()
 				addCorner(card, UDim.new(0, 6))
 				local name = Instance.new('TextLabel')
 				name.Name = 'Name'
-				name.Size = UDim2.new(1, -78, 1, 0)
-				name.Position = UDim2.fromOffset(12, 0)
+				name.Size = UDim2.new(0.55, -18, 0, 28)
+				name.Position = UDim2.fromOffset(14, 7)
 				name.BackgroundTransparency = 1
 				name.Text = tostring(module.Name)
 				name.TextColor3 = uipallet.Text
@@ -9689,7 +9725,7 @@ function mainapi:InitLiteUI()
 				local toggle = Instance.new('TextButton')
 				toggle.Name = 'Toggle'
 				toggle.Size = UDim2.fromOffset(42, 25)
-				toggle.Position = UDim2.new(1, -53, 0, 7)
+				toggle.Position = UDim2.new(1, -58, 0, 8)
 				toggle.TextColor3 = Color3.new(1, 1, 1)
 				toggle.TextSize = 11
 				toggle.FontFace = uipallet.FontSemiBold
@@ -9698,22 +9734,40 @@ function mainapi:InitLiteUI()
 				local dots = Instance.new('TextButton')
 				dots.Name = 'Settings'
 				dots.Size = UDim2.fromOffset(42, 20)
-				dots.Position = UDim2.new(1, -53, 0, 36)
+				dots.Position = UDim2.new(1, -58, 0, 36)
 				dots.BackgroundTransparency = 1
 				dots.Text = '•••'
 				dots.TextColor3 = color.Dark(uipallet.Text, 0.05)
 				dots.TextSize = 12
 				dots.FontFace = uipallet.FontSemiBold
 				dots.Parent = card
+				local bindButton = Instance.new('TextButton')
+				bindButton.Name = 'Keybind'
+				bindButton.Size = UDim2.fromOffset(126, 20)
+				bindButton.Position = UDim2.fromOffset(12, 36)
+				bindButton.BackgroundColor3 = color.Light(uipallet.Main, 0.06)
+				bindButton.BorderSizePixel = 0
+				bindButton.Text = (#(module.Bind or {}) > 0 and table.concat(module.Bind, ' + ') or 'Set keybind')
+				bindButton.TextColor3 = color.Dark(uipallet.Text, 0.05)
+				bindButton.TextSize = 10
+				bindButton.FontFace = uipallet.Font
+				bindButton.Parent = card
+				addCorner(bindButton, UDim.new(0, 4))
+				bindButton.MouseButton1Click:Connect(function()
+					if module.Bind then
+						self.Binding = module
+						bindButton.Text = 'Press a key...'
+					end
+				end)
 				local star = Instance.new('TextButton')
 				star.Name = 'Favorite'
 				star.Size = UDim2.fromOffset(22, 24)
-				star.Position = UDim2.new(1, -79, 0, 7)
+				star.Position = UDim2.new(1, -88, 0, 8)
 				star.BackgroundTransparency = 1
 				star.TextColor3 = Color3.fromRGB(235, 190, 80)
 				star.TextSize = 16
 				star.Parent = card
-				local cardData = {Object = card, Module = module, NameLabel = name, Toggle = toggle, Favorite = star}
+				local cardData = {Object = card, Module = module, NameLabel = name, Toggle = toggle, Favorite = star, Keybind = bindButton}
 				toggle.MouseButton1Click:Connect(function()
 					if module.SetEnabled then module:SetEnabled(not module.Enabled) else module:Toggle() end
 					setCardState(cardData, module)
