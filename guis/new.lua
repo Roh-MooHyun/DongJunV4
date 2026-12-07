@@ -2717,18 +2717,19 @@ components = {
 			if mainapi.GuiMode == 'Lite' and window.Visible then
 				-- Target selectors are independent popups (not part of module.Children).
 				-- The old popup was parented to clickgui, which is hidden in Lite mode.
-				window.Parent = scaledgui
+				window.Parent = mainapi.LiteOverlayLayer or scaledgui
 				window.ZIndex = 120
 				for _, obj in window:GetDescendants() do
 					if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 121) end
 				end
-				local p = textlist.AbsolutePosition / scale.Scale
-				local sz = textlist.AbsoluteSize / scale.Scale
+				local liteFactor = math.clamp(mainapi.LiteUIScaleValue or 1, 0.7, 1.3)
+				local p = textlist.AbsolutePosition / (scale.Scale * liteFactor)
+				local sz = textlist.AbsoluteSize / (scale.Scale * liteFactor)
 				local x = p.X + sz.X + 10
 				local y = p.Y
 				local camera = workspace.CurrentCamera
-				if camera and x + window.AbsoluteSize.X > camera.ViewportSize.X then
-					x = math.max(8, p.X - window.AbsoluteSize.X - 10)
+				if camera and x * liteFactor + window.AbsoluteSize.X > camera.ViewportSize.X then
+					x = math.max(8, (p.X * liteFactor - window.AbsoluteSize.X - 10) / liteFactor)
 				end
 				window.Position = UDim2.fromOffset(x, y)
 			elseif mainapi.GuiMode ~= 'Lite' then
@@ -2755,13 +2756,14 @@ components = {
 			if mainapi.ThreadFix then
 				setthreadidentity(8)
 			end
-			if mainapi.GuiMode == 'Lite' and window.Visible and window.Parent == scaledgui then
-				local p = textlist.AbsolutePosition / scale.Scale
-				local sz = textlist.AbsoluteSize / scale.Scale
+			if mainapi.GuiMode == 'Lite' and window.Visible and window.Parent == (mainapi.LiteOverlayLayer or scaledgui) then
+				local liteFactor = math.clamp(mainapi.LiteUIScaleValue or 1, 0.7, 1.3)
+				local p = textlist.AbsolutePosition / (scale.Scale * liteFactor)
+				local sz = textlist.AbsoluteSize / (scale.Scale * liteFactor)
 				local x, y = p.X + sz.X + 10, p.Y
 				local camera = workspace.CurrentCamera
-				if camera and x + window.AbsoluteSize.X > camera.ViewportSize.X then
-					x = math.max(8, p.X - window.AbsoluteSize.X - 10)
+				if camera and x * liteFactor + window.AbsoluteSize.X > camera.ViewportSize.X then
+					x = math.max(8, (p.X * liteFactor - window.AbsoluteSize.X - 10) / liteFactor)
 				end
 				window.Position = UDim2.fromOffset(x, y)
 			else
@@ -5303,7 +5305,11 @@ function mainapi:CreateCategory(categorysettings)
 			end
 		end)
 		modulebutton.MouseButton2Click:Connect(function()
-			modulechildren.Visible = not modulechildren.Visible
+			if mainapi.GuiMode == 'Lite' and mainapi.ToggleLiteModuleSettings then
+				mainapi:ToggleLiteModuleSettings(moduleapi)
+			else
+				modulechildren.Visible = not modulechildren.Visible
+			end
 		end)
 		windowlist:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
 			if mainapi.ThreadFix then
@@ -8479,6 +8485,20 @@ scaleslider = guipane:CreateSlider({
 	Darker = true,
 	Visible = false
 })
+mainapi.LiteUIScaleValue = mainapi.LiteUIScaleValue or 1
+mainapi.LiteUIScaleSetting = guipane:CreateSlider({
+	Name = 'Lite UI Scale (%)',
+	Min = 70,
+	Max = 130,
+	Decimal = 1,
+	Default = 100,
+	Function = function(val, final)
+		mainapi.LiteUIScaleValue = math.clamp(val / 100, 0.7, 1.3)
+		if mainapi.ApplyLiteUIScale then mainapi:ApplyLiteUIScale() end
+	end,
+	Tooltip = 'Scales the Lite window and all detached settings/status windows together.'
+})
+
 guipane:CreateDropdown({
 	Name = 'Interface',
 	List = {'V4', 'Lite'},
@@ -9539,43 +9559,41 @@ function mainapi:InitLiteUI()
 	if self.LiteWindow and self.LiteWindow.Parent then return self.LiteWindow end
 	local root = Instance.new('Frame')
 	root.Name = 'DongJunLite'
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
 	root.Size = UDim2.fromOffset(860, 520)
-	root.Position = UDim2.new(0.5, -430, 0.5, -260)
+	root.Position = UDim2.fromScale(0.5, 0.5)
 	root.BackgroundColor3 = uipallet.Main
 	root.BorderSizePixel = 0
 	root.Visible = false
+	root.ClipsDescendants = false
 	root.Parent = scaledgui
 	addCorner(root, UDim.new(0, 8))
 	makeDraggable(root)
-	-- Resizable Lite window with a practical minimum size.
-	local resizeGrip = Instance.new('TextButton')
-	resizeGrip.Name = 'ResizeGrip'
-	resizeGrip.Size = UDim2.fromOffset(22, 22)
-	resizeGrip.Position = UDim2.new(1, -22, 1, -22)
-	resizeGrip.BackgroundTransparency = 1
-	resizeGrip.Text = '◢'
-	resizeGrip.TextColor3 = color.Dark(uipallet.Text, 0.18)
-	resizeGrip.TextSize = 16
-	resizeGrip.ZIndex = 20
-	resizeGrip.Parent = root
-	local resizing = false
-	local resizeStart, sizeStart
-	resizeGrip.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			resizing = true
-			resizeStart = input.Position
-			sizeStart = root.AbsoluteSize
-		end
-	end)
-	inputService.InputChanged:Connect(function(input)
-		if resizing and input.UserInputType == Enum.UserInputType.MouseMovement then
-			local delta = input.Position - resizeStart
-			root.Size = UDim2.fromOffset(math.clamp(sizeStart.X + delta.X, 680, 1200), math.clamp(sizeStart.Y + delta.Y, 420, 820))
-		end
-	end)
-	inputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then resizing = false end
-	end)
+	local rootScale = Instance.new('UIScale')
+	rootScale.Name = 'LiteScale'
+	rootScale.Scale = math.clamp(self.LiteUIScaleValue or 1, 0.7, 1.3)
+	rootScale.Parent = root
+	-- Detached settings/status windows share one scale controller and are
+	-- placed on a full-screen overlay so they can sit beside the main window.
+	local overlayLayer = Instance.new('Frame')
+	overlayLayer.Name = 'LiteDetachedWindows'
+	overlayLayer.Size = UDim2.fromScale(1, 1)
+	overlayLayer.BackgroundTransparency = 1
+	overlayLayer.ClipsDescendants = false
+	overlayLayer.ZIndex = 80
+	overlayLayer.Parent = scaledgui
+	local overlayScale = Instance.new('UIScale')
+	overlayScale.Name = 'LiteScale'
+	overlayScale.Scale = rootScale.Scale
+	overlayScale.Parent = overlayLayer
+	self.LiteOverlayLayer = overlayLayer
+	self.LiteUIScale = rootScale
+	self.LiteOverlayScale = overlayScale
+	self.ApplyLiteUIScale = function(api)
+		local value = math.clamp(api.LiteUIScaleValue or 1, 0.7, 1.3)
+		if api.LiteUIScale then api.LiteUIScale.Scale = value end
+		if api.LiteOverlayScale then api.LiteOverlayScale.Scale = value end
+	end
 	self.LiteWindow = root
 
 	-- Each module gets its own detached settings window. This allows several
@@ -9583,6 +9601,7 @@ function mainapi:InitLiteUI()
 	-- module's children into a shared single-purpose panel.
 	local liteSettingsWindows = {}
 	local liteSettingsZ = 90
+	local toolsPanel
 	local function restoreLiteModuleSettings(module)
 		local record = liteSettingsWindows[module]
 		if not record then return end
@@ -9593,6 +9612,10 @@ function mainapi:InitLiteUI()
 			children.Position = record.originalPosition or UDim2.new()
 			children.Size = record.originalSize or children.Size
 			children.Visible = record.originalVisible == true
+			children.BackgroundTransparency = record.originalBackgroundTransparency or 0
+			for obj, oldZ in pairs(record.zIndexes or {}) do
+				if obj and obj.Parent then obj.ZIndex = oldZ end
+			end
 		end
 		if record.window then record.window:Destroy() end
 		liteSettingsWindows[module] = nil
@@ -9601,37 +9624,79 @@ function mainapi:InitLiteUI()
 		local pending = {}
 		for module in pairs(liteSettingsWindows) do table.insert(pending, module) end
 		for _, module in ipairs(pending) do restoreLiteModuleSettings(module) end
-		-- Target selector popups are independent of module.Children; close them too.
-		for _, guiRoot in ipairs({scaledgui, clickgui}) do
+		for _, guiRoot in ipairs({scaledgui, clickgui, overlayLayer}) do
 			if guiRoot then
 				for _, obj in ipairs(guiRoot:GetDescendants()) do
 					if obj.Name == 'TargetsTextWindow' and obj:IsA('GuiObject') then obj.Visible = false end
 				end
 			end
 		end
+		if toolsPanel then toolsPanel.Visible = false end
 	end
 	self.CloseLiteDetails = closeAllLiteSettings
 	self.CloseAllLiteSettings = closeAllLiteSettings
-	self.OpenLiteModuleSettings = function(api, module)
+	local function findSettingsSlot(width, height, module)
+		local camera = workspace.CurrentCamera
+		local viewport = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+		local mainPos, mainSize = root.AbsolutePosition, root.AbsoluteSize
+		local gap = 12
+		local rightX = mainPos.X + mainSize.X + gap
+		local leftX = mainPos.X - width - gap
+		local candidates = {}
+		-- Alternate sides and rows. A slot is accepted only if it does not
+		-- intersect any existing settings window.
+		for row = 0, 12 do
+			for _, x in ipairs({rightX, leftX}) do
+				local y = math.max(8, mainPos.Y + row * (height + gap))
+				local xx = x
+				if xx < 8 or xx + width > viewport.X - 8 then
+					-- If neither side has enough room, use a dedicated column at
+					-- the viewport edge and continue stacking vertically.
+					if x == rightX then xx = math.max(8, viewport.X - width - 8) else xx = 8 end
+				end
+				if y + height > viewport.Y - 8 then y = math.max(8, viewport.Y - height - 8 - (row % 2) * (height + gap)) end
+				local free = true
+				for _, record in pairs(liteSettingsWindows) do
+					if record.window and record.window.Parent then
+						local pos, size = record.window.AbsolutePosition, record.window.AbsoluteSize
+						local overlap = xx < pos.X + size.X + gap and xx + width + gap > pos.X and y < pos.Y + size.Y + gap and y + height + gap > pos.Y
+						if overlap then free = false break end
+					end
+				end
+				if free then return xx, y end
+			end
+		end
+		-- Last-resort deterministic stack; never use the previous tiny offsets.
+		local count = 0
+		for _ in pairs(liteSettingsWindows) do count += 1 end
+		return math.max(8, viewport.X - width - 8), math.max(8, (count * (height + gap)) % math.max(1, viewport.Y - height - 16))
+	end
+	self.OpenLiteModuleSettings = function(api, module, toggleExisting)
 		if not module or not module.Children then return end
 		local existing = liteSettingsWindows[module]
 		if existing and existing.window and existing.window.Parent then
-			liteSettingsZ += 1
-			existing.window.ZIndex = liteSettingsZ
-			existing.window.Visible = true
+			if toggleExisting then restoreLiteModuleSettings(module) else
+				liteSettingsZ += 1
+				existing.window.ZIndex = liteSettingsZ
+				existing.window.Visible = true
+			end
 			return existing.window
 		end
 		local children = module.Children
+		local width, height = 330, math.max(360, math.min(520, root.AbsoluteSize.Y - 16))
+		local x, y = findSettingsSlot(width, height, module)
+		local factor = math.clamp(self.LiteUIScaleValue or 1, 0.7, 1.3)
 		local window = Instance.new('Frame')
 		window.Name = 'LiteSettings_' .. tostring(module.Name or 'Module'):gsub('[^%w_]', '')
-		window.Size = UDim2.fromOffset(330, 460)
+		window.Size = UDim2.fromOffset(width / factor, height / factor)
+		window.Position = UDim2.fromOffset(x / factor + 24, y / factor)
 		window.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
 		window.BorderSizePixel = 0
 		window.ClipsDescendants = true
 		window.Visible = true
 		liteSettingsZ += 1
 		window.ZIndex = liteSettingsZ
-		window.Parent = scaledgui
+		window.Parent = overlayLayer
 		addCorner(window, UDim.new(0, 7))
 		local header = Instance.new('Frame')
 		header.Size = UDim2.new(1, 0, 0, 42)
@@ -9675,8 +9740,11 @@ function mainapi:InitLiteUI()
 			originalParent = children.Parent,
 			originalPosition = children.Position,
 			originalSize = children.Size,
-			originalVisible = children.Visible
+			originalVisible = children.Visible,
+			originalBackgroundTransparency = children.BackgroundTransparency,
+			zIndexes = {}
 		}
+		for _, obj in ipairs(children:GetDescendants()) do if obj:IsA('GuiObject') then record.zIndexes[obj] = obj.ZIndex end end
 		liteSettingsWindows[module] = record
 		children.Parent = scroll
 		children.Position = UDim2.fromOffset(0, 0)
@@ -9689,23 +9757,19 @@ function mainapi:InitLiteUI()
 		end
 		local layout = children:FindFirstChildOfClass('UIListLayout')
 		local function updateCanvas()
-			local height = layout and layout.AbsoluteContentSize.Y or children.AbsoluteSize.Y
-			children.Size = UDim2.new(1, 0, 0, math.max(height + 8, 48))
-			scroll.CanvasSize = UDim2.fromOffset(0, math.max(height + 16, scroll.AbsoluteSize.Y))
+			local heightNow = layout and layout.AbsoluteContentSize.Y or children.AbsoluteSize.Y
+			children.Size = UDim2.new(1, 0, 0, math.max(heightNow + 8, 48))
+			scroll.CanvasSize = UDim2.fromOffset(0, math.max(heightNow + 16, scroll.AbsoluteSize.Y))
 		end
 		if layout then record.layoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(updateCanvas) end
 		updateCanvas()
-		local offset = (function() local count = 0; for _ in pairs(liteSettingsWindows) do count += 1 end; return count end)()
-		local x = root.AbsolutePosition.X + root.AbsoluteSize.X + 12 + ((offset - 1) % 3) * 22
-		local y = root.AbsolutePosition.Y + 8 + math.floor((offset - 1) / 3) * 28
-		local camera = workspace.CurrentCamera
-		if camera and x + 330 > camera.ViewportSize.X then x = math.max(8, root.AbsolutePosition.X - 342 - ((offset - 1) % 3) * 18) end
-		window.Position = UDim2.fromOffset(x + 24, y)
-		window.Size = UDim2.fromOffset(330, math.max(360, math.min(520, root.AbsoluteSize.Y - 16)))
 		makeDraggable(window)
 		close.MouseButton1Click:Connect(function() restoreLiteModuleSettings(module) end)
-		tween:Tween(window, uipallet.Tween, {Position = UDim2.fromOffset(x, y)})
+		tween:Tween(window, uipallet.Tween, {Position = UDim2.fromOffset(x / factor, y / factor)})
 		return window
+	end
+	self.ToggleLiteModuleSettings = function(api, module)
+		return api:OpenLiteModuleSettings(module, true)
 	end
 
 	local header = Instance.new('Frame')
@@ -9780,7 +9844,7 @@ function mainapi:InitLiteUI()
 	toolsButton.Parent = root
 	addCorner(toolsButton, UDim.new(0, 5))
 
-	local toolsPanel = Instance.new('Frame')
+	toolsPanel = Instance.new('Frame')
 	toolsPanel.Name = 'VapeToolsPanel'
 	toolsPanel.Size = UDim2.new(0, 270, 1, -58)
 	toolsPanel.Position = UDim2.new(1, 0, 0, 58)
@@ -10080,10 +10144,12 @@ function mainapi:InitLiteUI()
 				end)
 				local function connectRightClick(guiObject)
 					guiObject.InputBegan:Connect(function(input)
-						if input.UserInputType == Enum.UserInputType.MouseButton2 and module.OpenSettings then module:OpenSettings() end
+						if input.UserInputType == Enum.UserInputType.MouseButton2 then
+							mainapi:ToggleLiteModuleSettings(module)
+						end
 					end)
 				end
-				for _, guiObject in {card, name, toggle, dots, bindButton, star} do connectRightClick(guiObject) end
+				for _, guiObject in {card, name} do connectRightClick(guiObject) end
 				star.MouseButton1Click:Connect(function()
 					module.LitePinned = not module.LitePinned
 					setCardState(cardData, module)
@@ -10158,6 +10224,11 @@ function mainapi:SetGuiMode(mode)
 		end
 	end
 	if self.CloseAllLiteSettings then self:CloseAllLiteSettings() end
+	for _, overlay in ipairs({self.TextGUIOverlay, self.TargetInfoOverlay}) do
+		if overlay and overlay.Object then
+			overlay.Object.Parent = (lite and self.LiteOverlayLayer) or scaledgui
+		end
+	end
 	if clickgui then clickgui.Visible = (not lite) and (self.GuiOpen == true) or false end
 	if self.LiteWindow then self.LiteWindow.Visible = lite and (self.GuiOpen == true) or false end
 	self.GuiMode = lite and 'Lite' or 'V4'
