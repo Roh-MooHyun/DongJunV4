@@ -5287,16 +5287,22 @@ function mainapi:CreateCategory(categorysettings)
 		moduleapi.SettingsHome = window
 		moduleapi.OpenSettings = function(self)
 			local target = mainapi.LiteWindow or scaledgui
+			if not target or not shadow or not settingspane then return end
+			-- Keep the original Vape settings tree intact; only move its overlay host.
 			shadow.Parent = target
 			shadow.Position = UDim2.fromScale(0, 0)
 			shadow.Size = UDim2.fromScale(1, 1)
+			shadow.ClipsDescendants = true
+			settingspane.Parent = shadow
+			settingspane.Visible = true
+			settingspane.Size = UDim2.new(0, 260, 1, 0)
+			settingspane.Position = UDim2.new(1, 260, 0, 0)
+			shadow.BackgroundTransparency = 1
 			shadow.Visible = true
 			shadow.ZIndex = 60
 			for _, item in shadow:GetDescendants() do
-				if item:IsA('GuiObject') then item.ZIndex = 61 end
+				if item:IsA('GuiObject') then item.ZIndex = math.max(item.ZIndex, 61) end
 			end
-			settingspane.Size = UDim2.new(0, 260, 1, 0)
-			settingspane.Position = UDim2.new(1, 260, 0, 0)
 			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
 			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -260, 0, 0)})
 		end
@@ -6634,16 +6640,22 @@ function mainapi:CreateLegit()
 		moduleapi.SettingsHome = window
 		moduleapi.OpenSettings = function(self)
 			local target = mainapi.LiteWindow or scaledgui
+			if not target or not shadow or not settingspane then return end
+			-- Keep the original Vape settings tree intact; only move its overlay host.
 			shadow.Parent = target
 			shadow.Position = UDim2.fromScale(0, 0)
 			shadow.Size = UDim2.fromScale(1, 1)
+			shadow.ClipsDescendants = true
+			settingspane.Parent = shadow
+			settingspane.Visible = true
+			settingspane.Size = UDim2.new(0, 260, 1, 0)
+			settingspane.Position = UDim2.new(1, 260, 0, 0)
+			shadow.BackgroundTransparency = 1
 			shadow.Visible = true
 			shadow.ZIndex = 60
 			for _, item in shadow:GetDescendants() do
-				if item:IsA('GuiObject') then item.ZIndex = 61 end
+				if item:IsA('GuiObject') then item.ZIndex = math.max(item.ZIndex, 61) end
 			end
-			settingspane.Size = UDim2.new(0, 260, 1, 0)
-			settingspane.Position = UDim2.new(1, 260, 0, 0)
 			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
 			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -260, 0, 0)})
 		end
@@ -9574,97 +9586,143 @@ function mainapi:InitLiteUI()
 	navPadding.PaddingRight = UDim.new(0, 9)
 	navPadding.Parent = sidebar
 
-	local footer = Instance.new('Frame')
-	footer.Name = 'LegacyTools'
-	footer.Size = UDim2.new(1, -18, 0, 112)
-	footer.Position = UDim2.new(0, 20, 1, -122)
-	footer.BackgroundColor3 = color.Light(uipallet.Main, 0.035)
-	footer.BorderSizePixel = 0
-	footer.Parent = root
-	addCorner(footer, UDim.new(0, 6))
-	local footerTitle = Instance.new('TextLabel')
-	footerTitle.Size = UDim2.new(1, -14, 0, 18)
-	footerTitle.Position = UDim2.fromOffset(8, 4)
-	footerTitle.BackgroundTransparency = 1
-	footerTitle.Text = 'VAPE TOOLS'
-	footerTitle.TextColor3 = color.Dark(uipallet.Text, 0.12)
-	footerTitle.TextSize = 10
-	footerTitle.FontFace = uipallet.FontSemiBold
-	footerTitle.TextXAlignment = Enum.TextXAlignment.Left
-	footerTitle.Parent = footer
-	local toolsRow = Instance.new('Frame')
-	toolsRow.Name = 'ToolsRow'
-	toolsRow.Size = UDim2.new(1, -14, 0, 30)
-	toolsRow.Position = UDim2.fromOffset(7, 25)
-	toolsRow.BackgroundTransparency = 1
-	toolsRow.Parent = footer
-	local toolsLayout = Instance.new('UIListLayout')
-	toolsLayout.FillDirection = Enum.FillDirection.Horizontal
-	toolsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	toolsLayout.Padding = UDim.new(0, 6)
-	toolsLayout.Parent = toolsRow
-	local function addToolButton(label, overlayName, order)
-		local button = Instance.new('TextButton')
-		button.Name = overlayName .. 'Toggle'
-		button.LayoutOrder = order
-		button.Size = UDim2.new(0.25, -5, 1, 0)
-		button.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
-		button.BorderSizePixel = 0
-		button.Text = label .. '  •  OFF'
-		button.TextColor3 = uipallet.Text
-		button.TextSize = 11
-		button.FontFace = uipallet.Font
-		button.Parent = toolsRow
-		addCorner(button, UDim.new(0, 4))
+	-- Compact Vape Tools launcher. The tools live in a slide-out panel, not a large footer.
+	local toolsButton = Instance.new('TextButton')
+	toolsButton.Name = 'VapeToolsButton'
+	toolsButton.Size = UDim2.fromOffset(170, 30)
+	toolsButton.Position = UDim2.new(0, 20, 1, -42)
+	toolsButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	toolsButton.BorderSizePixel = 0
+	toolsButton.Text = 'Vape Tools  ⚙'
+	toolsButton.TextColor3 = uipallet.Text
+	toolsButton.TextSize = 11
+	toolsButton.FontFace = uipallet.FontSemiBold
+	toolsButton.Parent = root
+	addCorner(toolsButton, UDim.new(0, 5))
+
+	local toolsPanel = Instance.new('Frame')
+	toolsPanel.Name = 'VapeToolsPanel'
+	toolsPanel.Size = UDim2.new(0, 270, 1, -58)
+	toolsPanel.Position = UDim2.new(1, 0, 0, 58)
+	toolsPanel.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
+	toolsPanel.BorderSizePixel = 0
+	toolsPanel.Visible = false
+	toolsPanel.ZIndex = 70
+	toolsPanel.Parent = root
+	addCorner(toolsPanel, UDim.new(0, 6))
+	local toolsTitle = Instance.new('TextLabel')
+	toolsTitle.Size = UDim2.new(1, -48, 0, 38)
+	toolsTitle.Position = UDim2.fromOffset(14, 4)
+	toolsTitle.BackgroundTransparency = 1
+	toolsTitle.Text = 'Vape Tools'
+	toolsTitle.TextColor3 = uipallet.Text
+	toolsTitle.TextSize = 14
+	toolsTitle.FontFace = uipallet.FontSemiBold
+	toolsTitle.TextXAlignment = Enum.TextXAlignment.Left
+	toolsTitle.ZIndex = 71
+	toolsTitle.Parent = toolsPanel
+	local toolsClose = Instance.new('TextButton')
+	toolsClose.Size = UDim2.fromOffset(28, 26)
+	toolsClose.Position = UDim2.new(1, -36, 0, 9)
+	toolsClose.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	toolsClose.BorderSizePixel = 0
+	toolsClose.Text = '×'
+	toolsClose.TextColor3 = uipallet.Text
+	toolsClose.TextSize = 18
+	toolsClose.ZIndex = 71
+	toolsClose.Parent = toolsPanel
+	addCorner(toolsClose, UDim.new(0, 4))
+	local toolsList = Instance.new('Frame')
+	toolsList.Size = UDim2.new(1, -20, 1, -54)
+	toolsList.Position = UDim2.fromOffset(10, 46)
+	toolsList.BackgroundTransparency = 1
+	toolsList.ZIndex = 71
+	toolsList.Parent = toolsPanel
+	local toolsListLayout = Instance.new('UIListLayout')
+	toolsListLayout.Padding = UDim.new(0, 7)
+	toolsListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	toolsListLayout.Parent = toolsList
+	local function setToolsPanel(open)
+		if open then
+			toolsPanel.Visible = true
+			toolsPanel.Position = UDim2.new(1, 0, 0, 58)
+			tween:Tween(toolsPanel, uipallet.Tween, {Position = UDim2.new(1, -270, 0, 58)})
+		else
+			tween:Tween(toolsPanel, uipallet.Tween, {Position = UDim2.new(1, 0, 0, 58)})
+			task.delay(0.22, function() if toolsPanel.Parent then toolsPanel.Visible = false end end)
+		end
+	end
+	toolsButton.MouseButton1Click:Connect(function() setToolsPanel(not toolsPanel.Visible) end)
+	toolsClose.MouseButton1Click:Connect(function() setToolsPanel(false) end)
+	local function addToolRow(label, overlayName, order)
+		local row = Instance.new('TextButton')
+		row.Name = overlayName .. 'Toggle'
+		row.LayoutOrder = order
+		row.Size = UDim2.new(1, 0, 0, 38)
+		row.BackgroundColor3 = color.Light(uipallet.Main, 0.06)
+		row.BorderSizePixel = 0
+		row.Text = ''
+		row.ZIndex = 72
+		row.Parent = toolsList
+		addCorner(row, UDim.new(0, 5))
+		local caption = Instance.new('TextLabel')
+		caption.Size = UDim2.new(1, -58, 1, 0)
+		caption.Position = UDim2.fromOffset(11, 0)
+		caption.BackgroundTransparency = 1
+		caption.Text = label
+		caption.TextColor3 = uipallet.Text
+		caption.TextSize = 12
+		caption.FontFace = uipallet.Font
+		caption.TextXAlignment = Enum.TextXAlignment.Left
+		caption.ZIndex = 73
+		caption.Parent = row
+		local status = Instance.new('TextLabel')
+		status.Size = UDim2.fromOffset(42, 22)
+		status.Position = UDim2.new(1, -48, 0.5, -11)
+		status.BackgroundColor3 = color.Light(uipallet.Main, 0.12)
+		status.BorderSizePixel = 0
+		status.TextColor3 = uipallet.Text
+		status.TextSize = 10
+		status.FontFace = uipallet.FontSemiBold
+		status.ZIndex = 73
+		status.Parent = row
+		addCorner(status, UDim.new(0, 4))
 		local function update()
 			local overlay = self[overlayName]
 			local enabled = overlay and overlay.Button and overlay.Button.Enabled == true
-			button.Text = label .. (enabled and '  •  ON' or '  •  OFF')
-			button.BackgroundColor3 = enabled and Color3.fromRGB(25, 105, 80) or color.Light(uipallet.Main, 0.08)
+			status.Text = enabled and 'ON' or 'OFF'
+			status.BackgroundColor3 = enabled and Color3.fromRGB(25, 115, 82) or color.Light(uipallet.Main, 0.12)
 		end
-		button.MouseButton1Click:Connect(function()
+		row.MouseButton1Click:Connect(function()
 			local overlay = self[overlayName]
 			if overlay and overlay.Button then overlay.Button:Toggle(); update() end
 		end)
 		update()
-		return button
+		return update
 	end
-	addToolButton('Text GUI', 'TextGUIOverlay', 1)
-	addToolButton('Target Info', 'TargetInfoOverlay', 2)
-	local settingsButton = Instance.new('TextButton')
-	settingsButton.Name = 'VapeSettings'
-	settingsButton.LayoutOrder = 3
-	settingsButton.Size = UDim2.new(0.25, -5, 1, 0)
-	settingsButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
-	settingsButton.BorderSizePixel = 0
-	settingsButton.Text = 'Vape Settings'
-	settingsButton.TextColor3 = uipallet.Text
-	settingsButton.TextSize = 11
-	settingsButton.FontFace = uipallet.Font
-	settingsButton.Parent = toolsRow
-	addCorner(settingsButton, UDim.new(0, 4))
-	settingsButton.MouseButton1Click:Connect(function()
-		-- Reuse the original Vape settings interface and its real controls.
-		self.GuiOpen = true
+	local updateTextTool = addToolRow('Text GUI', 'TextGUIOverlay', 1)
+	local updateTargetTool = addToolRow('Target Info', 'TargetInfoOverlay', 2)
+	local settingsRow = Instance.new('TextButton')
+	settingsRow.LayoutOrder = 3
+	settingsRow.Size = UDim2.new(1, 0, 0, 38)
+	settingsRow.BackgroundColor3 = color.Light(uipallet.Main, 0.06)
+	settingsRow.BorderSizePixel = 0
+	settingsRow.Text = 'Open original Vape settings  ›'
+	settingsRow.TextColor3 = uipallet.Text
+	settingsRow.TextSize = 11
+	settingsRow.FontFace = uipallet.Font
+	settingsRow.ZIndex = 72
+	settingsRow.Parent = toolsList
+	addCorner(settingsRow, UDim.new(0, 5))
+	settingsRow.MouseButton1Click:Connect(function()
 		if self.SetGuiMode then self:SetGuiMode('V4') end
+		self.GuiOpen = true
 		if clickgui then clickgui.Visible = true end
-		if self.Categories and self.Categories.Main and self.Categories.Main.Object then
-			self.Categories.Main.Object.Visible = true
-		end
 	end)
-	local toolsNote = Instance.new('TextLabel')
-	toolsNote.Size = UDim2.new(1, -14, 0, 16)
-	toolsNote.Position = UDim2.fromOffset(8, 61)
-	toolsNote.BackgroundTransparency = 1
-	toolsNote.Text = 'Uses the original Vape overlays and settings. Radar / Session Info are not present in this source.'
-	toolsNote.TextColor3 = color.Dark(uipallet.Text, 0.25)
-	toolsNote.TextSize = 9
-	toolsNote.FontFace = uipallet.Font
-	toolsNote.TextXAlignment = Enum.TextXAlignment.Left
-	toolsNote.Parent = footer
+
 	local content = Instance.new('Frame')
 	content.Name = 'Content'
-	content.Size = UDim2.new(1, -212, 1, -178)
+	content.Size = UDim2.new(1, -212, 1, -66)
 	content.Position = UDim2.fromOffset(202, 58)
 	content.BackgroundTransparency = 1
 	content.Parent = root
@@ -9766,6 +9824,7 @@ function mainapi:InitLiteUI()
 				card.LayoutOrder = index
 				card.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
 				card.BorderSizePixel = 0
+				card.Active = true
 				card.Size = UDim2.new(1, -8, 0, 58)
 				card.Parent = list
 				addCorner(card, UDim.new(0, 6))
@@ -9839,6 +9898,11 @@ function mainapi:InitLiteUI()
 						if button then button:Activate() end
 					end
 				end)
+				card.InputBegan:Connect(function(input)
+					if input.UserInputType == Enum.UserInputType.MouseButton2 then
+						if module.OpenSettings then module:OpenSettings() end
+					end
+				end)
 				star.MouseButton1Click:Connect(function()
 					module.LitePinned = not module.LitePinned
 					setCardState(cardData, module)
@@ -9879,6 +9943,8 @@ function mainapi:InitLiteUI()
 	selectCategory('Combat')
 	task.spawn(function()
 		while root.Parent and mainapi.Loaded ~= nil do
+			if updateTextTool then pcall(updateTextTool) end
+			if updateTargetTool then pcall(updateTargetTool) end
 			for _, card in ipairs(cards) do
 				if card.Object and card.Object.Parent and card.Module then pcall(setCardState, card, card.Module) end
 			end
