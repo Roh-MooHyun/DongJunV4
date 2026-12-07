@@ -50,7 +50,7 @@ local function normalizeGuiMode(mode)
 end
 
 local function readSavedGuiMode()
-	local paths = {'newvape/profiles/gui.txt', 'newvape/profiles/guimode.txt'}
+	local paths = {'newvape/profiles/guimode.txt', 'newvape/profiles/gui.txt'}
 	for _, path in ipairs(paths) do
 		if isfile(path) then
 			local normalized = normalizeGuiMode(readfile(path))
@@ -64,36 +64,54 @@ end
 
 local function saveGuiMode(mode)
 	local normalized = normalizeGuiMode(mode) or 'new'
-	pcall(writefile, 'newvape/profiles/gui.txt', normalized)
 	pcall(writefile, 'newvape/profiles/guimode.txt', normalized == 'lite' and 'Lite' or 'V4')
 	shared.DongJunGuiMode = normalized == 'lite' and 'Lite' or 'V4'
 	return normalized
 end
 
 local function downloadFile(path, func)
-	if not isfile(path) then
-		local res
-		local success = false
-		for attempt = 1, 3 do
-			local suc, result = pcall(function()
-				return game:HttpGet('https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/' .. (readfile('newvape/profiles/commit.txt') or 'main') .. '/' .. select(1, path:gsub('newvape/', '')), true)
-			end)
-			if suc and result and result ~= '404: Not Found' and result ~= '' then
-				res = result
-				success = true
-				break
-			end
-			task.wait(0.5)
+	-- Empty cache files are not valid downloads; remove them and retry.
+	if isfile(path) then
+		local cachedOk, cached = pcall(readfile, path)
+		if cachedOk and type(cached) == 'string' and cached ~= '' then
+			return (func or readfile)(path)
 		end
-		if not success then
-			warn('[Vape] Failed to download ' .. path .. ' (Skipping asset)')
-			writefile(path, '')
-			return ''
+		pcall(delfile, path)
+	end
+
+	local res
+	local success = false
+	local branch = 'main'
+	pcall(function()
+		local savedBranch = readfile('newvape/profiles/commit.txt')
+		if type(savedBranch) == 'string' and savedBranch:gsub('%s+', '') ~= '' then
+			branch = savedBranch:gsub('%s+', '')
 		end
-		if path:find('.lua') then
-			res = '--This watermark is used to delete the file if its cached, remove it to make the file persist after vape updates.\n' .. res
+	end)
+	local repoPath = select(1, path:gsub('^newvape/', ''))
+	local url = 'https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/' .. branch .. '/' .. repoPath
+	for attempt = 1, 3 do
+		local suc, result = pcall(function()
+			return game:HttpGet(url, true)
+		end)
+		if suc and type(result) == 'string' and result ~= '' and result ~= '404: Not Found' then
+			res = result
+			success = true
+			break
 		end
-		writefile(path, res)
+		task.wait(0.5)
+	end
+	if not success then
+		warn('[DongJunV4] Download failed: ' .. url .. ' (check repository path/branch and connection)')
+		return ''
+	end
+	if path:match('%.lua$') then
+		res = '--This watermark is used to delete the file if its cached, remove it to make the file persist after vape updates.\n' .. res
+	end
+	local writeOk = pcall(writefile, path, res)
+	if not writeOk then
+		warn('[DongJunV4] Could not cache file: ' .. path)
+		return res
 	end
 	return (func or readfile)(path)
 end
@@ -131,95 +149,46 @@ local function migrateProfiles()
 end
 pcall(migrateProfiles)
 
-if type(args) == 'table' and args.GuiMode then
-	saveGuiMode(args.GuiMode)
-end
-
-local gui = readSavedGuiMode() or normalizeGuiMode(shared.DongJunGuiMode) or 'new'
-saveGuiMode(gui)
+local requestedMode = type(args) == 'table' and normalizeGuiMode(args.GuiMode) or nil
+local guiMode = requestedMode or readSavedGuiMode() or normalizeGuiMode(shared.DongJunGuiMode) or 'new'
+saveGuiMode(guiMode)
+-- The same GUI engine owns both presentations. Switching mode must never reload main.lua.
+local gui = 'new'
 
 local function switchGuiMode(nextMode)
 	local normalized = normalizeGuiMode(nextMode)
-	if not normalized or normalized == gui then
-		return
+	if not normalized or normalized == guiMode then return end
+	guiMode = normalized
+	saveGuiMode(normalized)	
+	if vape and vape.SetGuiMode then
+		pcall(function() vape:SetGuiMode(normalized == 'lite' and 'Lite' or 'V4') end)
 	end
-	if shared.DongJunGuiSwitching then
-		return
-	end
-	shared.DongJunGuiSwitching = true
-	saveGuiMode(normalized)
-	pcall(function()
-		if vape and vape.Save then
-			vape:Save()
-		end
-	end)
-	pcall(function()
-		if vape and vape.Uninject then
-			vape:Uninject()
-		end
-	end)
-	if shared.vape == vape then
-		shared.vape = nil
-	end
-	task.defer(function()
-		local ok, err = pcall(function()
-			_realLoadstring(downloadFile('newvape/main.lua'), 'main')({
-				Username = shared.ValidatedUsername,
-				GuiMode = normalized == 'lite' and 'Lite' or 'V4'
-			})
-		end)
-		shared.DongJunGuiSwitching = nil
-		shared.vapereload = nil
-		if not ok then
-			warn('[DongJunV4] Failed to switch GUI mode: ' .. tostring(err))
-		end
-	end)
 end
 
 local function attachGuiModeSwitcher(ui)
-	if not ui or not ui.Categories or not ui.Categories.Main then
-		warn('[DongJunV4] GUI Style selector unavailable: Main settings category missing')
-		return
-	end
-
-	ui.SetGuiMode = function(_, mode)
-		switchGuiMode(mode)
-	end
+	if not ui then return end
 	ui.GetGuiMode = function()
-		return gui == 'lite' and 'Lite' or 'V4'
+		return guiMode == 'lite' and 'Lite' or 'V4'
 	end
 	ui.SwitchGuiMode = function(_, mode)
 		if mode then
 			switchGuiMode(mode)
 		else
-			switchGuiMode(gui == 'lite' and 'new' or 'lite')
+			switchGuiMode(guiMode == 'lite' and 'new' or 'lite')
 		end
 	end
 
-	-- The GUI API exposes settings panes through Categories.Main.
-	-- CreateOptionsButton is not part of this GUI API and silently failed.
-	local ok, pane = pcall(function()
-		return ui.Categories.Main:CreateSettingsPane({Name = 'GUI Style'})
-	end)
-	if not ok or not pane or type(pane.CreateDropdown) ~= 'function' then
-		warn('[DongJunV4] GUI Style selector could not be created')
-		return
+	local targetCategory = ui.Categories and ui.Categories.Main
+	if targetCategory and type(targetCategory.CreateDropdown) == 'function' then
+		pcall(function()
+			targetCategory:CreateDropdown({
+				Name = 'Interface',
+				List = {'V4', 'Lite'},
+				Default = guiMode == 'lite' and 'Lite' or 'V4',
+				Function = function(value) switchGuiMode(value) end
+			})
+		end)
 	end
-
-	local options = gui == 'lite' and {'Lite', 'V4'} or {'V4', 'Lite'}
-	pane:CreateDropdown({
-		Name = 'Interface',
-		List = options,
-		Tooltip = 'Choose between the DongJunV4 interface and the Lite interface.',
-		Function = function(value, mouse)
-			if mouse and type(value) == 'string' then
-				local selected = normalizeGuiMode(value)
-				if selected and selected ~= gui then
-					switchGuiMode(selected)
-				end
-			end
-		end
-	})
 end
 
 local function finishLoading()
@@ -230,6 +199,8 @@ local function finishLoading()
 	end
 	
 	pcall(function() vape:Load() end)
+	if vape.InitLiteUI then pcall(vape.InitLiteUI, vape) end
+	if vape.SetGuiMode then pcall(vape.SetGuiMode, vape, guiMode == 'lite' and 'Lite' or 'V4') end
 	attachGuiModeSwitcher(vape)
 	
 	vape:Clean(task.spawn(function()
@@ -260,7 +231,7 @@ local function finishLoading()
 		end
 	end))
 	
-	if not shared.vapereload then
+	if true then
 		local name = shared.ValidatedUsername and ('wsg, ' .. shared.ValidatedUsername .. ' :D ') or 'welcome '
 		pcall(function()
 			if vape.CreateNotification then
