@@ -5286,25 +5286,20 @@ function mainapi:CreateCategory(categorysettings)
 		moduleapi.SettingsPane = settingspane
 		moduleapi.SettingsHome = window
 		moduleapi.OpenSettings = function(self)
-			local target = mainapi.LiteWindow or scaledgui
-			if not target or not shadow or not settingspane then return end
-			-- Keep the original Vape settings tree intact; only move its overlay host.
-			shadow.Parent = target
+			if mainapi.GuiMode == 'Lite' and mainapi.OpenLiteModuleSettings then
+				return mainapi:OpenLiteModuleSettings(self)
+			end
+			if not shadow or not settingspane then return end
+			shadow.Parent = window
 			shadow.Position = UDim2.fromScale(0, 0)
-			shadow.Size = UDim2.fromScale(1, 1)
-			shadow.ClipsDescendants = true
+			shadow.Size = UDim2.new(1, 0, 1, -5)
 			settingspane.Parent = shadow
 			settingspane.Visible = true
-			settingspane.Size = UDim2.new(0, 260, 1, 0)
-			settingspane.Position = UDim2.new(1, 260, 0, 0)
-			shadow.BackgroundTransparency = 1
+			settingspane.Size = UDim2.new(0, 220, 1, 0)
+			settingspane.Position = UDim2.fromScale(1, 0)
 			shadow.Visible = true
-			shadow.ZIndex = 60
-			for _, item in shadow:GetDescendants() do
-				if item:IsA('GuiObject') then item.ZIndex = math.max(item.ZIndex, 61) end
-			end
 			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
-			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -260, 0, 0)})
+			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -220, 0, 0)})
 		end
 		mainapi.Modules[modulesettings.Name] = moduleapi
 
@@ -6639,25 +6634,20 @@ function mainapi:CreateLegit()
 		moduleapi.SettingsPane = settingspane
 		moduleapi.SettingsHome = window
 		moduleapi.OpenSettings = function(self)
-			local target = mainapi.LiteWindow or scaledgui
-			if not target or not shadow or not settingspane then return end
-			-- Keep the original Vape settings tree intact; only move its overlay host.
-			shadow.Parent = target
+			if mainapi.GuiMode == 'Lite' and mainapi.OpenLiteModuleSettings then
+				return mainapi:OpenLiteModuleSettings(self)
+			end
+			if not shadow or not settingspane then return end
+			shadow.Parent = window
 			shadow.Position = UDim2.fromScale(0, 0)
-			shadow.Size = UDim2.fromScale(1, 1)
-			shadow.ClipsDescendants = true
+			shadow.Size = UDim2.new(1, 0, 1, -5)
 			settingspane.Parent = shadow
 			settingspane.Visible = true
-			settingspane.Size = UDim2.new(0, 260, 1, 0)
-			settingspane.Position = UDim2.new(1, 260, 0, 0)
-			shadow.BackgroundTransparency = 1
+			settingspane.Size = UDim2.new(0, 220, 1, 0)
+			settingspane.Position = UDim2.fromScale(1, 0)
 			shadow.Visible = true
-			shadow.ZIndex = 60
-			for _, item in shadow:GetDescendants() do
-				if item:IsA('GuiObject') then item.ZIndex = math.max(item.ZIndex, 61) end
-			end
 			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
-			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -260, 0, 0)})
+			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -220, 0, 0)})
 		end
 		legitapi.Modules[modulesettings.Name] = moduleapi
 
@@ -9526,7 +9516,133 @@ function mainapi:InitLiteUI()
 	root.Parent = scaledgui
 	addCorner(root, UDim.new(0, 8))
 	makeDraggable(root)
+	-- Resizable Lite window with a practical minimum size.
+	local resizeGrip = Instance.new('TextButton')
+	resizeGrip.Name = 'ResizeGrip'
+	resizeGrip.Size = UDim2.fromOffset(22, 22)
+	resizeGrip.Position = UDim2.new(1, -22, 1, -22)
+	resizeGrip.BackgroundTransparency = 1
+	resizeGrip.Text = '◢'
+	resizeGrip.TextColor3 = color.Dark(uipallet.Text, 0.18)
+	resizeGrip.TextSize = 16
+	resizeGrip.ZIndex = 20
+	resizeGrip.Parent = root
+	local resizing = false
+	local resizeStart, sizeStart
+	resizeGrip.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			resizing = true
+			resizeStart = input.Position
+			sizeStart = root.AbsoluteSize
+		end
+	end)
+	inputService.InputChanged:Connect(function(input)
+		if resizing and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - resizeStart
+			root.Size = UDim2.fromOffset(math.clamp(sizeStart.X + delta.X, 680, 1200), math.clamp(sizeStart.Y + delta.Y, 420, 820))
+		end
+	end)
+	inputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then resizing = false end
+	end)
 	self.LiteWindow = root
+
+	-- Detached module settings window, separate from the Lite main menu.
+	local detailWindow = Instance.new('Frame')
+	detailWindow.Name = 'LiteModuleDetails'
+	detailWindow.Size = UDim2.fromOffset(330, 480)
+	detailWindow.Position = UDim2.fromOffset(0, 0)
+	detailWindow.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
+	detailWindow.BorderSizePixel = 0
+	detailWindow.Visible = false
+	detailWindow.ZIndex = 80
+	detailWindow.Parent = scaledgui
+	addCorner(detailWindow, UDim.new(0, 7))
+	self.LiteDetailWindow = detailWindow
+	local detailHeader = Instance.new('Frame')
+	detailHeader.Size = UDim2.new(1, 0, 0, 42)
+	detailHeader.BackgroundTransparency = 1
+	detailHeader.ZIndex = 81
+	detailHeader.Parent = detailWindow
+	makeDraggable(detailWindow)
+	local detailTitle = Instance.new('TextLabel')
+	detailTitle.Size = UDim2.new(1, -54, 1, 0)
+	detailTitle.Position = UDim2.fromOffset(14, 0)
+	detailTitle.BackgroundTransparency = 1
+	detailTitle.Text = 'Module settings'
+	detailTitle.TextColor3 = uipallet.Text
+	detailTitle.TextSize = 14
+	detailTitle.FontFace = uipallet.FontSemiBold
+	detailTitle.TextXAlignment = Enum.TextXAlignment.Left
+	detailTitle.ZIndex = 82
+	detailTitle.Parent = detailHeader
+	local detailClose = Instance.new('TextButton')
+	detailClose.Size = UDim2.fromOffset(28, 26)
+	detailClose.Position = UDim2.new(1, -36, 0, 8)
+	detailClose.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
+	detailClose.BorderSizePixel = 0
+	detailClose.Text = '×'
+	detailClose.TextColor3 = uipallet.Text
+	detailClose.TextSize = 18
+	detailClose.ZIndex = 82
+	detailClose.Parent = detailHeader
+	addCorner(detailClose, UDim.new(0, 4))
+	local detailScroll = Instance.new('ScrollingFrame')
+	detailScroll.Name = 'Options'
+	detailScroll.Size = UDim2.new(1, -16, 1, -52)
+	detailScroll.Position = UDim2.fromOffset(8, 46)
+	detailScroll.BackgroundTransparency = 1
+	detailScroll.BorderSizePixel = 0
+	detailScroll.ScrollBarThickness = 3
+	detailScroll.CanvasSize = UDim2.new()
+	detailScroll.ZIndex = 81
+	detailScroll.Parent = detailWindow
+	local detailCurrentModule, detailOriginalParent, detailOriginalSize, detailOriginalVisible, detailLayoutConnection
+	local function closeLiteDetails()
+		if detailLayoutConnection then detailLayoutConnection:Disconnect(); detailLayoutConnection = nil end
+		if detailCurrentModule and detailCurrentModule.Children then
+			local children = detailCurrentModule.Children
+			if detailOriginalParent and detailOriginalParent.Parent then children.Parent = detailOriginalParent end
+			children.Visible = detailOriginalVisible == true
+			if detailOriginalSize then children.Size = detailOriginalSize end
+		end
+		detailCurrentModule, detailOriginalParent, detailOriginalSize, detailOriginalVisible = nil, nil, nil, nil
+		tween:Tween(detailWindow, uipallet.Tween, {Position = UDim2.fromOffset(root.AbsolutePosition.X + root.AbsoluteSize.X + 12, root.AbsolutePosition.Y + 8)})
+		task.delay(0.22, function() if detailWindow.Parent and not detailCurrentModule then detailWindow.Visible = false end end)
+	end
+	detailClose.MouseButton1Click:Connect(closeLiteDetails)
+	self.CloseLiteDetails = closeLiteDetails
+	self.OpenLiteModuleSettings = function(api, module)
+		if not module then return end
+		local children = module.Children
+		if not children then return end
+		if detailCurrentModule then closeLiteDetails() end
+		detailCurrentModule = module
+		detailTitle.Text = tostring(module.Name or module.LiteDisplayName or 'Module') .. ' settings'
+		detailOriginalParent, detailOriginalSize, detailOriginalVisible = children.Parent, children.Size, children.Visible
+		children.Parent = detailScroll
+		children.Position = UDim2.fromOffset(0, 0)
+		children.Visible = true
+		children.BackgroundTransparency = 1
+		children.ZIndex = 82
+		children.Size = UDim2.new(1, 0, 0, 1)
+		for _, obj in children:GetDescendants() do if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 83) end end
+		local layout = children:FindFirstChildOfClass('UIListLayout')
+		local function updateCanvas()
+			local height = layout and layout.AbsoluteContentSize.Y or children.AbsoluteSize.Y
+			children.Size = UDim2.new(1, 0, 0, math.max(height + 8, 48))
+			detailScroll.CanvasSize = UDim2.fromOffset(0, math.max(height + 16, detailScroll.AbsoluteSize.Y))
+		end
+		if layout then detailLayoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(updateCanvas) end
+		updateCanvas()
+		local x, y = root.AbsolutePosition.X + root.AbsoluteSize.X + 12, root.AbsolutePosition.Y + 8
+		local camera = workspace.CurrentCamera
+		if camera and x + 330 > camera.ViewportSize.X then x = math.max(8, root.AbsolutePosition.X - 342) end
+		detailWindow.Position = UDim2.fromOffset(x + 24, y)
+		detailWindow.Size = UDim2.fromOffset(330, math.max(360, math.min(520, root.AbsoluteSize.Y - 16)))
+		detailWindow.Visible = true
+		tween:Tween(detailWindow, uipallet.Tween, {Position = UDim2.fromOffset(x, y)})
+	end
 
 	local header = Instance.new('Frame')
 	header.Name = 'Header'
@@ -9553,7 +9669,7 @@ function mainapi:InitLiteUI()
 	close.FontFace = uipallet.Font
 	close.Parent = header
 	addCorner(close, UDim.new(0, 5))
-	close.MouseButton1Click:Connect(function() self.GuiOpen = false; root.Visible = false end)
+	close.MouseButton1Click:Connect(function() self.GuiOpen = false; root.Visible = false; if self.CloseLiteDetails then self:CloseLiteDetails() end end)
 	local modeButton = Instance.new('TextButton')
 	modeButton.Size = UDim2.fromOffset(92, 30)
 	modeButton.Position = UDim2.new(1, -148, 0, 11)
@@ -9898,11 +10014,12 @@ function mainapi:InitLiteUI()
 						if button then button:Activate() end
 					end
 				end)
-				card.InputBegan:Connect(function(input)
-					if input.UserInputType == Enum.UserInputType.MouseButton2 then
-						if module.OpenSettings then module:OpenSettings() end
-					end
-				end)
+				local function connectRightClick(guiObject)
+					guiObject.InputBegan:Connect(function(input)
+						if input.UserInputType == Enum.UserInputType.MouseButton2 and module.OpenSettings then module:OpenSettings() end
+					end)
+				end
+				for _, guiObject in {card, name, toggle, dots, bindButton, star} do connectRightClick(guiObject) end
 				star.MouseButton1Click:Connect(function()
 					module.LitePinned = not module.LitePinned
 					setCardState(cardData, module)
@@ -9976,6 +10093,7 @@ function mainapi:SetGuiMode(mode)
 			end
 		end
 	end
+	if not lite and self.CloseLiteDetails then self:CloseLiteDetails() end
 	if clickgui then clickgui.Visible = (not lite) and (self.GuiOpen == true) or false end
 	if self.LiteWindow then self.LiteWindow.Visible = lite and (self.GuiOpen == true) or false end
 	self.GuiMode = lite and 'Lite' or 'V4'
