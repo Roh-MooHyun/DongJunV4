@@ -2714,6 +2714,26 @@ components = {
 		end)
 		button.MouseButton1Click:Connect(function()
 			window.Visible = not window.Visible
+			if mainapi.GuiMode == 'Lite' and window.Visible then
+				-- Target selectors are independent popups (not part of module.Children).
+				-- The old popup was parented to clickgui, which is hidden in Lite mode.
+				window.Parent = scaledgui
+				window.ZIndex = 120
+				for _, obj in window:GetDescendants() do
+					if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 121) end
+				end
+				local p = textlist.AbsolutePosition / scale.Scale
+				local sz = textlist.AbsoluteSize / scale.Scale
+				local x = p.X + sz.X + 10
+				local y = p.Y
+				local camera = workspace.CurrentCamera
+				if camera and x + window.AbsoluteSize.X > camera.ViewportSize.X then
+					x = math.max(8, p.X - window.AbsoluteSize.X - 10)
+				end
+				window.Position = UDim2.fromOffset(x, y)
+			elseif mainapi.GuiMode ~= 'Lite' then
+				window.Parent = clickgui
+			end
 			tween:Cancel(bkg)
 			bkg.BackgroundColor3 = window.Visible and Color3.fromHSV(mainapi.GUIColor.Hue, mainapi.GUIColor.Sat, mainapi.GUIColor.Value) or color.Light(uipallet.Main, 0.37)
 		end)
@@ -2735,8 +2755,19 @@ components = {
 			if mainapi.ThreadFix then
 				setthreadidentity(8)
 			end
-			local actualPosition = (textlist.AbsolutePosition + Vector2.new(0, 60)) / scale.Scale
-			window.Position = UDim2.fromOffset(actualPosition.X + 220, actualPosition.Y)
+			if mainapi.GuiMode == 'Lite' and window.Visible and window.Parent == scaledgui then
+				local p = textlist.AbsolutePosition / scale.Scale
+				local sz = textlist.AbsoluteSize / scale.Scale
+				local x, y = p.X + sz.X + 10, p.Y
+				local camera = workspace.CurrentCamera
+				if camera and x + window.AbsoluteSize.X > camera.ViewportSize.X then
+					x = math.max(8, p.X - window.AbsoluteSize.X - 10)
+				end
+				window.Position = UDim2.fromOffset(x, y)
+			else
+				local actualPosition = (textlist.AbsolutePosition + Vector2.new(0, 60)) / scale.Scale
+				window.Position = UDim2.fromOffset(actualPosition.X + 220, actualPosition.Y)
+			end
 		end)
 		
 		optionapi.Object = textlist
@@ -9547,101 +9578,134 @@ function mainapi:InitLiteUI()
 	end)
 	self.LiteWindow = root
 
-	-- Detached module settings window, separate from the Lite main menu.
-	local detailWindow = Instance.new('Frame')
-	detailWindow.Name = 'LiteModuleDetails'
-	detailWindow.Size = UDim2.fromOffset(330, 480)
-	detailWindow.Position = UDim2.fromOffset(0, 0)
-	detailWindow.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
-	detailWindow.BorderSizePixel = 0
-	detailWindow.Visible = false
-	detailWindow.ZIndex = 80
-	detailWindow.Parent = scaledgui
-	addCorner(detailWindow, UDim.new(0, 7))
-	self.LiteDetailWindow = detailWindow
-	local detailHeader = Instance.new('Frame')
-	detailHeader.Size = UDim2.new(1, 0, 0, 42)
-	detailHeader.BackgroundTransparency = 1
-	detailHeader.ZIndex = 81
-	detailHeader.Parent = detailWindow
-	makeDraggable(detailWindow)
-	local detailTitle = Instance.new('TextLabel')
-	detailTitle.Size = UDim2.new(1, -54, 1, 0)
-	detailTitle.Position = UDim2.fromOffset(14, 0)
-	detailTitle.BackgroundTransparency = 1
-	detailTitle.Text = 'Module settings'
-	detailTitle.TextColor3 = uipallet.Text
-	detailTitle.TextSize = 14
-	detailTitle.FontFace = uipallet.FontSemiBold
-	detailTitle.TextXAlignment = Enum.TextXAlignment.Left
-	detailTitle.ZIndex = 82
-	detailTitle.Parent = detailHeader
-	local detailClose = Instance.new('TextButton')
-	detailClose.Size = UDim2.fromOffset(28, 26)
-	detailClose.Position = UDim2.new(1, -36, 0, 8)
-	detailClose.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
-	detailClose.BorderSizePixel = 0
-	detailClose.Text = '×'
-	detailClose.TextColor3 = uipallet.Text
-	detailClose.TextSize = 18
-	detailClose.ZIndex = 82
-	detailClose.Parent = detailHeader
-	addCorner(detailClose, UDim.new(0, 4))
-	local detailScroll = Instance.new('ScrollingFrame')
-	detailScroll.Name = 'Options'
-	detailScroll.Size = UDim2.new(1, -16, 1, -52)
-	detailScroll.Position = UDim2.fromOffset(8, 46)
-	detailScroll.BackgroundTransparency = 1
-	detailScroll.BorderSizePixel = 0
-	detailScroll.ScrollBarThickness = 3
-	detailScroll.CanvasSize = UDim2.new()
-	detailScroll.ZIndex = 81
-	detailScroll.Parent = detailWindow
-	local detailCurrentModule, detailOriginalParent, detailOriginalSize, detailOriginalVisible, detailLayoutConnection
-	local function closeLiteDetails()
-		if detailLayoutConnection then detailLayoutConnection:Disconnect(); detailLayoutConnection = nil end
-		if detailCurrentModule and detailCurrentModule.Children then
-			local children = detailCurrentModule.Children
-			if detailOriginalParent and detailOriginalParent.Parent then children.Parent = detailOriginalParent end
-			children.Visible = detailOriginalVisible == true
-			if detailOriginalSize then children.Size = detailOriginalSize end
-		end
-		detailCurrentModule, detailOriginalParent, detailOriginalSize, detailOriginalVisible = nil, nil, nil, nil
-		tween:Tween(detailWindow, uipallet.Tween, {Position = UDim2.fromOffset(root.AbsolutePosition.X + root.AbsoluteSize.X + 12, root.AbsolutePosition.Y + 8)})
-		task.delay(0.22, function() if detailWindow.Parent and not detailCurrentModule then detailWindow.Visible = false end end)
-	end
-	detailClose.MouseButton1Click:Connect(closeLiteDetails)
-	self.CloseLiteDetails = closeLiteDetails
-	self.OpenLiteModuleSettings = function(api, module)
-		if not module then return end
+	-- Each module gets its own detached settings window. This allows several
+	-- module settings panes to remain open at the same time without moving one
+	-- module's children into a shared single-purpose panel.
+	local liteSettingsWindows = {}
+	local liteSettingsZ = 90
+	local function restoreLiteModuleSettings(module)
+		local record = liteSettingsWindows[module]
+		if not record then return end
+		if record.layoutConnection then record.layoutConnection:Disconnect() end
 		local children = module.Children
-		if not children then return end
-		if detailCurrentModule then closeLiteDetails() end
-		detailCurrentModule = module
-		detailTitle.Text = tostring(module.Name or module.LiteDisplayName or 'Module') .. ' settings'
-		detailOriginalParent, detailOriginalSize, detailOriginalVisible = children.Parent, children.Size, children.Visible
-		children.Parent = detailScroll
+		if children and children.Parent then
+			if record.originalParent and record.originalParent.Parent then children.Parent = record.originalParent end
+			children.Position = record.originalPosition or UDim2.new()
+			children.Size = record.originalSize or children.Size
+			children.Visible = record.originalVisible == true
+		end
+		if record.window then record.window:Destroy() end
+		liteSettingsWindows[module] = nil
+	end
+	local function closeAllLiteSettings()
+		local pending = {}
+		for module in pairs(liteSettingsWindows) do table.insert(pending, module) end
+		for _, module in ipairs(pending) do restoreLiteModuleSettings(module) end
+		-- Target selector popups are independent of module.Children; close them too.
+		for _, guiRoot in ipairs({scaledgui, clickgui}) do
+			if guiRoot then
+				for _, obj in ipairs(guiRoot:GetDescendants()) do
+					if obj.Name == 'TargetsTextWindow' and obj:IsA('GuiObject') then obj.Visible = false end
+				end
+			end
+		end
+	end
+	self.CloseLiteDetails = closeAllLiteSettings
+	self.CloseAllLiteSettings = closeAllLiteSettings
+	self.OpenLiteModuleSettings = function(api, module)
+		if not module or not module.Children then return end
+		local existing = liteSettingsWindows[module]
+		if existing and existing.window and existing.window.Parent then
+			liteSettingsZ += 1
+			existing.window.ZIndex = liteSettingsZ
+			existing.window.Visible = true
+			return existing.window
+		end
+		local children = module.Children
+		local window = Instance.new('Frame')
+		window.Name = 'LiteSettings_' .. tostring(module.Name or 'Module'):gsub('[^%w_]', '')
+		window.Size = UDim2.fromOffset(330, 460)
+		window.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
+		window.BorderSizePixel = 0
+		window.ClipsDescendants = true
+		window.Visible = true
+		liteSettingsZ += 1
+		window.ZIndex = liteSettingsZ
+		window.Parent = scaledgui
+		addCorner(window, UDim.new(0, 7))
+		local header = Instance.new('Frame')
+		header.Size = UDim2.new(1, 0, 0, 42)
+		header.BackgroundTransparency = 1
+		header.ZIndex = liteSettingsZ + 1
+		header.Parent = window
+		local title = Instance.new('TextLabel')
+		title.Size = UDim2.new(1, -54, 1, 0)
+		title.Position = UDim2.fromOffset(14, 0)
+		title.BackgroundTransparency = 1
+		title.Text = tostring(module.Name or 'Module') .. ' settings'
+		title.TextColor3 = uipallet.Text
+		title.TextSize = 14
+		title.FontFace = uipallet.FontSemiBold
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.ZIndex = liteSettingsZ + 2
+		title.Parent = header
+		local close = Instance.new('TextButton')
+		close.Size = UDim2.fromOffset(28, 26)
+		close.Position = UDim2.new(1, -36, 0, 8)
+		close.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
+		close.BorderSizePixel = 0
+		close.Text = '×'
+		close.TextColor3 = uipallet.Text
+		close.TextSize = 18
+		close.ZIndex = liteSettingsZ + 2
+		close.Parent = header
+		addCorner(close, UDim.new(0, 4))
+		local scroll = Instance.new('ScrollingFrame')
+		scroll.Name = 'Options'
+		scroll.Size = UDim2.new(1, -16, 1, -50)
+		scroll.Position = UDim2.fromOffset(8, 46)
+		scroll.BackgroundTransparency = 1
+		scroll.BorderSizePixel = 0
+		scroll.ScrollBarThickness = 3
+		scroll.CanvasSize = UDim2.new()
+		scroll.ZIndex = liteSettingsZ + 1
+		scroll.Parent = window
+		local record = {
+			window = window,
+			originalParent = children.Parent,
+			originalPosition = children.Position,
+			originalSize = children.Size,
+			originalVisible = children.Visible
+		}
+		liteSettingsWindows[module] = record
+		children.Parent = scroll
 		children.Position = UDim2.fromOffset(0, 0)
 		children.Visible = true
 		children.BackgroundTransparency = 1
-		children.ZIndex = 82
+		children.ZIndex = liteSettingsZ + 2
 		children.Size = UDim2.new(1, 0, 0, 1)
-		for _, obj in children:GetDescendants() do if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 83) end end
+		for _, obj in ipairs(children:GetDescendants()) do
+			if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, liteSettingsZ + 3) end
+		end
 		local layout = children:FindFirstChildOfClass('UIListLayout')
 		local function updateCanvas()
 			local height = layout and layout.AbsoluteContentSize.Y or children.AbsoluteSize.Y
 			children.Size = UDim2.new(1, 0, 0, math.max(height + 8, 48))
-			detailScroll.CanvasSize = UDim2.fromOffset(0, math.max(height + 16, detailScroll.AbsoluteSize.Y))
+			scroll.CanvasSize = UDim2.fromOffset(0, math.max(height + 16, scroll.AbsoluteSize.Y))
 		end
-		if layout then detailLayoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(updateCanvas) end
+		if layout then record.layoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(updateCanvas) end
 		updateCanvas()
-		local x, y = root.AbsolutePosition.X + root.AbsoluteSize.X + 12, root.AbsolutePosition.Y + 8
+		local offset = (function() local count = 0; for _ in pairs(liteSettingsWindows) do count += 1 end; return count end)()
+		local x = root.AbsolutePosition.X + root.AbsoluteSize.X + 12 + ((offset - 1) % 3) * 22
+		local y = root.AbsolutePosition.Y + 8 + math.floor((offset - 1) / 3) * 28
 		local camera = workspace.CurrentCamera
-		if camera and x + 330 > camera.ViewportSize.X then x = math.max(8, root.AbsolutePosition.X - 342) end
-		detailWindow.Position = UDim2.fromOffset(x + 24, y)
-		detailWindow.Size = UDim2.fromOffset(330, math.max(360, math.min(520, root.AbsoluteSize.Y - 16)))
-		detailWindow.Visible = true
-		tween:Tween(detailWindow, uipallet.Tween, {Position = UDim2.fromOffset(x, y)})
+		if camera and x + 330 > camera.ViewportSize.X then x = math.max(8, root.AbsolutePosition.X - 342 - ((offset - 1) % 3) * 18) end
+		window.Position = UDim2.fromOffset(x + 24, y)
+		window.Size = UDim2.fromOffset(330, math.max(360, math.min(520, root.AbsoluteSize.Y - 16)))
+		makeDraggable(window)
+		close.MouseButton1Click:Connect(function() restoreLiteModuleSettings(module) end)
+		tween:Tween(window, uipallet.Tween, {Position = UDim2.fromOffset(x, y)})
+		return window
 	end
 
 	local header = Instance.new('Frame')
@@ -10093,7 +10157,7 @@ function mainapi:SetGuiMode(mode)
 			end
 		end
 	end
-	if not lite and self.CloseLiteDetails then self:CloseLiteDetails() end
+	if self.CloseAllLiteSettings then self:CloseAllLiteSettings() end
 	if clickgui then clickgui.Visible = (not lite) and (self.GuiOpen == true) or false end
 	if self.LiteWindow then self.LiteWindow.Visible = lite and (self.GuiOpen == true) or false end
 	self.GuiMode = lite and 'Lite' or 'V4'
@@ -10102,6 +10166,9 @@ end
 
 function mainapi:ToggleGUI()
 	self.GuiOpen = not self.GuiOpen
+	if not self.GuiOpen then
+		if self.CloseAllLiteSettings then self:CloseAllLiteSettings() end
+	end
 	if self.GuiMode == 'Lite' then
 		self:InitLiteUI()
 		self.LiteWindow.Visible = self.GuiOpen
