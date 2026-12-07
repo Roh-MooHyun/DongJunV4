@@ -5282,6 +5282,23 @@ function mainapi:CreateCategory(categorysettings)
 		end)
 
 		moduleapi.Object = modulebutton
+		moduleapi.SettingsShadow = shadow
+		moduleapi.SettingsPane = settingspane
+		moduleapi.SettingsHome = window
+		moduleapi.OpenSettings = function(self)
+			local target = mainapi.LiteWindow or scaledgui
+			shadow.Parent = target
+			shadow.Position = UDim2.fromScale(0, 0)
+			shadow.Size = UDim2.fromScale(1, 1)
+			shadow.Visible = true
+			shadow.ZIndex = 60
+			for _, item in shadow:GetDescendants() do
+				if item:IsA('GuiObject') then item.ZIndex = 61 end
+			end
+			settingspane.Position = UDim2.new(1, -220, 0, 0)
+			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
+			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -220, 0, 0)})
+		end
 		mainapi.Modules[modulesettings.Name] = moduleapi
 
 		local sorting = {}
@@ -6611,6 +6628,23 @@ function mainapi:CreateLegit()
 		end
 
 		moduleapi.Object = module
+		moduleapi.SettingsShadow = shadow
+		moduleapi.SettingsPane = settingspane
+		moduleapi.SettingsHome = window
+		moduleapi.OpenSettings = function(self)
+			local target = mainapi.LiteWindow or scaledgui
+			shadow.Parent = target
+			shadow.Position = UDim2.fromScale(0, 0)
+			shadow.Size = UDim2.fromScale(1, 1)
+			shadow.Visible = true
+			shadow.ZIndex = 60
+			for _, item in shadow:GetDescendants() do
+				if item:IsA('GuiObject') then item.ZIndex = 61 end
+			end
+			settingspane.Position = UDim2.new(1, -220, 0, 0)
+			tween:Tween(shadow, uipallet.Tween, {BackgroundTransparency = 0.5})
+			tween:Tween(settingspane, uipallet.Tween, {Position = UDim2.new(1, -220, 0, 0)})
+		end
 		legitapi.Modules[modulesettings.Name] = moduleapi
 
 		local sorting = {}
@@ -7000,7 +7034,7 @@ function mainapi:Load(skipgui, profile)
 					mobileButton.Bind.Button.Visible = clickgui.Visible
 				end
 			end
-			clickgui.Visible = not clickgui.Visible
+			if mainapi.ToggleGUI then mainapi:ToggleGUI() else clickgui.Visible = not clickgui.Visible end
 			tooltip.Visible = false
 			self:BlurCheck()
 			for _, data in mobileButtons do
@@ -7319,6 +7353,12 @@ mainapi:CreateCategory({
 	Size = UDim2.fromOffset(15, 14)
 })
 mainapi:CreateCategory({
+	Name = 'Legit',
+	Icon = getcustomasset('newvape/assets/new/legit.png'),
+	Size = UDim2.fromOffset(24,16),
+	Position = UDim2.fromOffset(10,13)
+})
+mainapi:CreateCategory({
 	Name = 'Utility',
 	Icon = getcustomasset('newvape/assets/new/utilityicon.png'),
 	Size = UDim2.fromOffset(15, 14)
@@ -7334,29 +7374,19 @@ mainapi:CreateCategory({
 	Size = UDim2.fromOffset(15, 14)
 })
 mainapi:CreateCategory({
-	Name = 'Vape',
+	Name = 'Minigames',
+	Icon = getcustomasset('newvape/assets/new/miniicon.png'),
+	Size = UDim2.fromOffset(19, 12)
+})
+mainapi:CreateCategory({
+	Name = 'Kits',
 	Icon = getcustomasset('newvape/assets/new/vape.png'),
 	Size = UDim2.fromOffset(20, 18)
 })
-
--- Legacy module category names resolve to the single Vape tab.
--- __index keeps aliases out of table iteration and profile serialization.
-local categoryAliases = {Legit = true, Minigames = true, Kits = true, BoostFPS = true}
-local existingCategoryMeta = getmetatable(mainapi.Categories)
-setmetatable(mainapi.Categories, {
-	__index = function(categories, key)
-		if categoryAliases[key] then
-			return rawget(categories, 'Vape')
-		end
-		if existingCategoryMeta and existingCategoryMeta.__index then
-			if type(existingCategoryMeta.__index) == 'function' then
-				return existingCategoryMeta.__index(categories, key)
-			elseif type(existingCategoryMeta.__index) == 'table' then
-				return existingCategoryMeta.__index[key]
-			end
-		end
-	end,
-	__newindex = existingCategoryMeta and existingCategoryMeta.__newindex
+mainapi:CreateCategory({
+	Name = 'BoostFPS',
+	Icon = getcustomasset('newvape/assets/new/edit.png'),
+	Size = UDim2.fromOffset(20, 18)
 })
 mainapi.Categories.Main:CreateDivider('misc')
 
@@ -8480,7 +8510,7 @@ guipane:CreateButton({
 			UtilityCategory = 5,
 			WorldCategory = 6,
 			InventoryCategory = 7,
-			VapeCategory = 8,
+			MinigamesCategory = 8,
 			FriendsCategory = 9,
 			ProfilesCategory = 10
 		}
@@ -9364,7 +9394,7 @@ mainapi:Clean(inputService.InputBegan:Connect(function(inputObj)
 			end
 			premadeWindow.Visible = false
 			premadeBlocker.Visible = false
-			clickgui.Visible = not clickgui.Visible
+			if mainapi.ToggleGUI then mainapi:ToggleGUI() else clickgui.Visible = not clickgui.Visible end
 			tooltip.Visible = false
 			mainapi:BlurCheck()
 			for _, data in mobileButtons do
@@ -9445,5 +9475,323 @@ mainapi:Clean(inputService.InputEnded:Connect(function(inputObj)
 		end
 	end
 end))
+
+
+-- DongJunV4 Lite interface. This is a presentation layer over the existing
+-- module APIs; it does not reload the loader or recreate feature modules.
+function mainapi:InitLiteUI()
+	if self.LiteWindow and self.LiteWindow.Parent then return self.LiteWindow end
+	local root = Instance.new('Frame')
+	root.Name = 'DongJunLite'
+	root.Size = UDim2.fromOffset(860, 520)
+	root.Position = UDim2.new(0.5, -430, 0.5, -260)
+	root.BackgroundColor3 = uipallet.Main
+	root.BorderSizePixel = 0
+	root.Visible = false
+	root.Parent = scaledgui
+	addCorner(root, UDim.new(0, 8))
+	makeDraggable(root)
+	self.LiteWindow = root
+
+	local header = Instance.new('Frame')
+	header.Name = 'Header'
+	header.Size = UDim2.new(1, 0, 0, 54)
+	header.BackgroundTransparency = 1
+	header.Parent = root
+	local brand = Instance.new('TextLabel')
+	brand.Size = UDim2.fromOffset(170, 32)
+	brand.Position = UDim2.fromOffset(20, 11)
+	brand.BackgroundTransparency = 1
+	brand.Text = 'DONGJUNV4  /  LITE'
+	brand.TextColor3 = uipallet.Text
+	brand.TextSize = 15
+	brand.FontFace = uipallet.FontSemiBold
+	brand.TextXAlignment = Enum.TextXAlignment.Left
+	brand.Parent = header
+	local close = Instance.new('TextButton')
+	close.Size = UDim2.fromOffset(34, 30)
+	close.Position = UDim2.new(1, -46, 0, 11)
+	close.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	close.Text = '×'
+	close.TextColor3 = uipallet.Text
+	close.TextSize = 22
+	close.FontFace = uipallet.Font
+	close.Parent = header
+	addCorner(close, UDim.new(0, 5))
+	close.MouseButton1Click:Connect(function() self.GuiOpen = false; root.Visible = false end)
+	local modeButton = Instance.new('TextButton')
+	modeButton.Size = UDim2.fromOffset(92, 30)
+	modeButton.Position = UDim2.new(1, -148, 0, 11)
+	modeButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	modeButton.Text = 'V4 UI'
+	modeButton.TextColor3 = uipallet.Text
+	modeButton.TextSize = 12
+	modeButton.FontFace = uipallet.Font
+	modeButton.Parent = header
+	addCorner(modeButton, UDim.new(0, 5))
+	modeButton.MouseButton1Click:Connect(function()
+		if self.SwitchGuiMode then self:SwitchGuiMode('V4') else self:SetGuiMode('V4') end
+	end)
+
+	local sidebar = Instance.new('Frame')
+	sidebar.Name = 'Sidebar'
+	sidebar.Size = UDim2.new(0, 190, 1, -66)
+	sidebar.Position = UDim2.fromOffset(10, 58)
+	sidebar.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
+	sidebar.BorderSizePixel = 0
+	sidebar.Parent = root
+	addCorner(sidebar, UDim.new(0, 6))
+	local navLayout = Instance.new('UIListLayout')
+	navLayout.Padding = UDim.new(0, 5)
+	navLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	navLayout.Parent = sidebar
+	local navPadding = Instance.new('UIPadding')
+	navPadding.PaddingTop = UDim.new(0, 10)
+	navPadding.PaddingLeft = UDim.new(0, 9)
+	navPadding.PaddingRight = UDim.new(0, 9)
+	navPadding.Parent = sidebar
+
+	local content = Instance.new('Frame')
+	content.Name = 'Content'
+	content.Size = UDim2.new(1, -212, 1, -66)
+	content.Position = UDim2.fromOffset(202, 58)
+	content.BackgroundTransparency = 1
+	content.Parent = root
+	local search = Instance.new('TextBox')
+	search.Name = 'Search'
+	search.Size = UDim2.new(1, 0, 0, 36)
+	search.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
+	search.BorderSizePixel = 0
+	search.PlaceholderText = 'Search modules...'
+	search.PlaceholderColor3 = color.Dark(uipallet.Text, 0.35)
+	search.Text = ''
+	search.TextColor3 = uipallet.Text
+	search.TextSize = 13
+	search.FontFace = uipallet.Font
+	search.ClearTextOnFocus = false
+	search.Parent = content
+	addCorner(search, UDim.new(0, 5))
+	local heading = Instance.new('TextLabel')
+	heading.Name = 'CategoryTitle'
+	heading.Size = UDim2.new(1, 0, 0, 30)
+	heading.Position = UDim2.fromOffset(0, 43)
+	heading.BackgroundTransparency = 1
+	heading.Text = 'Combat'
+	heading.TextColor3 = uipallet.Text
+	heading.TextSize = 16
+	heading.FontFace = uipallet.FontSemiBold
+	heading.TextXAlignment = Enum.TextXAlignment.Left
+	heading.Parent = content
+	local list = Instance.new('ScrollingFrame')
+	list.Name = 'Modules'
+	list.Size = UDim2.new(1, 0, 1, -82)
+	list.Position = UDim2.fromOffset(0, 78)
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.ScrollBarThickness = 3
+	list.ScrollBarImageTransparency = 0.5
+	list.CanvasSize = UDim2.new()
+	list.Parent = content
+	local grid = Instance.new('UIGridLayout')
+	grid.CellSize = UDim2.fromOffset(205, 62)
+	grid.CellPadding = UDim2.fromOffset(9, 9)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = list
+	grid:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
+		list.CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 8)
+	end)
+
+	local categories = {'Combat', 'Blatant', 'Render', 'Utility', 'World', 'Inventory', 'Vape', 'Favorites'}
+	local selected = 'Combat'
+	local navButtons = {}
+	local cards = {}
+	local function moduleCategory(module)
+		local category = tostring(module.Category or '')
+		if category == 'Legit' or category == 'Minigames' or category == 'Kits' or category == 'BoostFPS' or module.Legit then
+			return 'Vape'
+		end
+		for _, name in {'Combat', 'Blatant', 'Render', 'Utility', 'World', 'Inventory'} do
+			if category == name then return name end
+		end
+		return 'Vape'
+	end
+	local function getModules()
+		local result = {}
+		for _, module in pairs(self.Modules) do table.insert(result, module) end
+		if self.Legit and self.Legit.Modules then
+			for _, module in pairs(self.Legit.Modules) do table.insert(result, module) end
+		end
+		table.sort(result, function(a, b) return tostring(a.Name) < tostring(b.Name) end)
+		return result
+	end
+	local function setCardState(card, module)
+		local enabled = module.Enabled == true
+		card.Object.BackgroundColor3 = enabled and color.Light(uipallet.Main, 0.10) or color.Dark(uipallet.Main, 0.02)
+		card.Toggle.Text = enabled and 'ON' or 'OFF'
+		card.Toggle.BackgroundColor3 = enabled and Color3.fromRGB(35, 135, 95) or color.Light(uipallet.Main, 0.10)
+		card.NameLabel.TextColor3 = enabled and uipallet.Text or color.Dark(uipallet.Text, 0.10)
+		card.Favorite.Text = (module.LitePinned or module.Pinned) and '★' or '☆'
+	end
+	local function clearCards()
+		for _, child in list:GetChildren() do
+			if child:IsA('Frame') then child:Destroy() end
+		end
+		table.clear(cards)
+	end
+	local function refresh()
+		clearCards()
+		local query = search.Text:lower()
+		local index = 0
+		for _, module in ipairs(getModules()) do
+			local category = moduleCategory(module)
+			local favorite = module.LitePinned or module.Pinned
+			local categoryMatch = selected == 'Favorites' and favorite or selected == category
+			local searchMatch = query == '' or tostring(module.Name):lower():find(query, 1, true)
+			if categoryMatch and searchMatch then
+				index += 1
+				local card = Instance.new('Frame')
+				card.Name = 'Module_' .. tostring(module.Name)
+				card.LayoutOrder = index
+				card.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
+				card.BorderSizePixel = 0
+				card.Parent = list
+				addCorner(card, UDim.new(0, 6))
+				local name = Instance.new('TextLabel')
+				name.Name = 'Name'
+				name.Size = UDim2.new(1, -78, 1, 0)
+				name.Position = UDim2.fromOffset(12, 0)
+				name.BackgroundTransparency = 1
+				name.Text = tostring(module.Name)
+				name.TextColor3 = uipallet.Text
+				name.TextSize = 13
+				name.FontFace = uipallet.FontSemiBold
+				name.TextXAlignment = Enum.TextXAlignment.Left
+				name.TextTruncate = Enum.TextTruncate.AtEnd
+				name.Parent = card
+				local toggle = Instance.new('TextButton')
+				toggle.Name = 'Toggle'
+				toggle.Size = UDim2.fromOffset(42, 25)
+				toggle.Position = UDim2.new(1, -53, 0, 7)
+				toggle.TextColor3 = Color3.new(1, 1, 1)
+				toggle.TextSize = 11
+				toggle.FontFace = uipallet.FontSemiBold
+				toggle.Parent = card
+				addCorner(toggle, UDim.new(0, 4))
+				local dots = Instance.new('TextButton')
+				dots.Name = 'Settings'
+				dots.Size = UDim2.fromOffset(42, 20)
+				dots.Position = UDim2.new(1, -53, 0, 36)
+				dots.BackgroundTransparency = 1
+				dots.Text = '•••'
+				dots.TextColor3 = color.Dark(uipallet.Text, 0.05)
+				dots.TextSize = 12
+				dots.FontFace = uipallet.FontSemiBold
+				dots.Parent = card
+				local star = Instance.new('TextButton')
+				star.Name = 'Favorite'
+				star.Size = UDim2.fromOffset(22, 24)
+				star.Position = UDim2.new(1, -79, 0, 7)
+				star.BackgroundTransparency = 1
+				star.TextColor3 = Color3.fromRGB(235, 190, 80)
+				star.TextSize = 16
+				star.Parent = card
+				local cardData = {Object = card, Module = module, NameLabel = name, Toggle = toggle, Favorite = star}
+				toggle.MouseButton1Click:Connect(function()
+					if module.SetEnabled then module:SetEnabled(not module.Enabled) else module:Toggle() end
+					setCardState(cardData, module)
+				end)
+				dots.MouseButton1Click:Connect(function()
+					if module.OpenSettings then
+						module:OpenSettings()
+					else
+						local button = module.Object and module.Object:FindFirstChild('Dots')
+						if button then button:Activate() end
+					end
+				end)
+				star.MouseButton1Click:Connect(function()
+					module.LitePinned = not module.LitePinned
+					setCardState(cardData, module)
+				end)
+				setCardState(cardData, module)
+				table.insert(cards, cardData)
+			end
+		end
+		list.Visible = true
+	end
+	local function selectCategory(name)
+		selected = name
+		heading.Text = name
+		for key, button in pairs(navButtons) do
+			button.BackgroundColor3 = key == name and color.Light(uipallet.Main, 0.12) or Color3.new(0, 0, 0)
+			button.BackgroundTransparency = key == name and 0 or 1
+		end
+		refresh()
+	end
+	for i, name in ipairs(categories) do
+		local button = Instance.new('TextButton')
+		button.Name = name
+		button.Size = UDim2.new(1, 0, 0, 36)
+		button.LayoutOrder = i
+		button.BackgroundColor3 = Color3.new(0, 0, 0)
+		button.BackgroundTransparency = 1
+		button.Text = '   ' .. name
+		button.TextColor3 = color.Dark(uipallet.Text, 0.05)
+		button.TextSize = 13
+		button.FontFace = uipallet.Font
+		button.TextXAlignment = Enum.TextXAlignment.Left
+		button.Parent = sidebar
+		addCorner(button, UDim.new(0, 5))
+		button.MouseButton1Click:Connect(function() selectCategory(name) end)
+		navButtons[name] = button
+	end
+	search:GetPropertyChangedSignal('Text'):Connect(refresh)
+	selectCategory('Combat')
+	task.spawn(function()
+		while root.Parent and mainapi.Loaded ~= nil do
+			for _, card in ipairs(cards) do
+				if card.Object and card.Object.Parent and card.Module then pcall(setCardState, card, card.Module) end
+			end
+			task.wait(0.2)
+		end
+	end)
+	return root
+end
+
+function mainapi:SetGuiMode(mode)
+	local normalized = tostring(mode or 'V4'):lower()
+	local lite = normalized == 'lite'
+	if lite then self:InitLiteUI() end
+	for _, module in pairs(self.Modules) do
+		if module.SettingsShadow then
+			module.SettingsShadow.Visible = false
+			if module.SettingsHome then module.SettingsShadow.Parent = module.SettingsHome end
+		end
+	end
+	if self.Legit and self.Legit.Modules then
+		for _, module in pairs(self.Legit.Modules) do
+			if module.SettingsShadow then
+				module.SettingsShadow.Visible = false
+				if module.SettingsHome then module.SettingsShadow.Parent = module.SettingsHome end
+			end
+		end
+	end
+	if clickgui then clickgui.Visible = (not lite) and (self.GuiOpen == true) or false end
+	if self.LiteWindow then self.LiteWindow.Visible = lite and (self.GuiOpen == true) or false end
+	self.GuiMode = lite and 'Lite' or 'V4'
+	return self.GuiMode
+end
+
+function mainapi:ToggleGUI()
+	self.GuiOpen = not self.GuiOpen
+	if self.GuiMode == 'Lite' then
+		self:InitLiteUI()
+		self.LiteWindow.Visible = self.GuiOpen
+		if clickgui then clickgui.Visible = false end
+	else
+		if clickgui then clickgui.Visible = self.GuiOpen end
+		if self.LiteWindow then self.LiteWindow.Visible = false end
+	end
+	self:BlurCheck()
+end
 
 return mainapi
