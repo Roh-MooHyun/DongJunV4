@@ -9632,6 +9632,8 @@ function mainapi:InitLiteUI()
 			end
 		end
 		if toolsPanel then toolsPanel.Visible = false end
+		local prefs = root:FindFirstChild('LitePreferences')
+		if prefs then prefs.Visible = false end
 	end
 	self.CloseLiteDetails = closeAllLiteSettings
 	self.CloseAllLiteSettings = closeAllLiteSettings
@@ -9683,9 +9685,12 @@ function mainapi:InitLiteUI()
 			return existing.window
 		end
 		local children = module.Children
-		local width, height = 330, math.max(360, math.min(520, root.AbsoluteSize.Y - 16))
-		local x, y = findSettingsSlot(width, height, module)
+		local width, height = 235, math.max(360, math.min(520, root.AbsoluteSize.Y - 16))
+		-- New windows intentionally start in the same nearby area. The user can
+		-- spread them out by dragging; drag collision handling prevents stacking.
 		local factor = math.clamp(self.LiteUIScaleValue or 1, 0.7, 1.3)
+		local x = math.clamp(root.AbsolutePosition.X + root.AbsoluteSize.X + 12, 8, math.max(8, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1920) - width - 8))
+		local y = math.clamp(root.AbsolutePosition.Y + 12, 8, math.max(8, (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 1080) - height - 8))
 		local window = Instance.new('Frame')
 		window.Name = 'LiteSettings_' .. tostring(module.Name or 'Module'):gsub('[^%w_]', '')
 		window.Size = UDim2.fromOffset(width / factor, height / factor)
@@ -9763,7 +9768,45 @@ function mainapi:InitLiteUI()
 		end
 		if layout then record.layoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(updateCanvas) end
 		updateCanvas()
-		makeDraggable(window)
+		-- Drag only from the title bar. Existing overlapping windows are allowed
+		-- at spawn, but a drag cannot increase overlap with another window.
+		local dragging, dragStart, startPos = false, nil, nil
+		header.Active = true
+		header.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 then
+				dragging = true
+				dragStart = input.Position
+				startPos = window.Position
+			end
+		end)
+		local dragChanged = inputService.InputChanged:Connect(function(input)
+			if not dragging or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+			local delta = input.Position - dragStart
+			local candidate = UDim2.fromOffset(startPos.X.Offset + delta.X / factor, startPos.Y.Offset + delta.Y / factor)
+			local absX, absY = candidate.X.Offset * factor, candidate.Y.Offset * factor
+			local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+			absX = math.clamp(absX, 4, math.max(4, viewport.X - window.AbsoluteSize.X - 4))
+			absY = math.clamp(absY, 4, math.max(4, viewport.Y - window.AbsoluteSize.Y - 4))
+			local function overlapArea(ax, ay, aw, ah, bx, by, bw, bh)
+				local w = math.max(0, math.min(ax + aw, bx + bw) - math.max(ax, bx))
+				local h = math.max(0, math.min(ay + ah, by + bh) - math.max(ay, by))
+				return w * h
+			end
+			local allowed = true
+			for otherModule, other in pairs(liteSettingsWindows) do
+				if otherModule ~= module and other.window and other.window.Parent then
+					local op, os = other.window.AbsolutePosition, other.window.AbsoluteSize
+					local before = overlapArea(window.AbsolutePosition.X, window.AbsolutePosition.Y, window.AbsoluteSize.X, window.AbsoluteSize.Y, op.X, op.Y, os.X, os.Y)
+					local after = overlapArea(absX, absY, window.AbsoluteSize.X, window.AbsoluteSize.Y, op.X, op.Y, os.X, os.Y)
+					if after > before then allowed = false break end
+				end
+			end
+			if allowed then window.Position = UDim2.fromOffset(absX / factor, absY / factor) end
+		end)
+		local dragEnded = inputService.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+		end)
+		window.Destroying:Connect(function() dragChanged:Disconnect(); dragEnded:Disconnect() end)
 		close.MouseButton1Click:Connect(function() restoreLiteModuleSettings(module) end)
 		tween:Tween(window, uipallet.Tween, {Position = UDim2.fromOffset(x / factor, y / factor)})
 		return window
@@ -9843,6 +9886,121 @@ function mainapi:InitLiteUI()
 	toolsButton.FontFace = uipallet.FontSemiBold
 	toolsButton.Parent = root
 	addCorner(toolsButton, UDim.new(0, 5))
+
+	-- Lite-only preferences panel: scale is controlled directly inside Lite UI.
+	local liteSettingsButton = Instance.new('TextButton')
+	liteSettingsButton.Name = 'LiteSettingsButton'
+	liteSettingsButton.Size = UDim2.fromOffset(170, 28)
+	liteSettingsButton.Position = UDim2.new(0, 20, 1, -76)
+	liteSettingsButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	liteSettingsButton.BorderSizePixel = 0
+	liteSettingsButton.Text = 'Lite Settings  ⚙'
+	liteSettingsButton.TextColor3 = uipallet.Text
+	liteSettingsButton.TextSize = 11
+	liteSettingsButton.FontFace = uipallet.FontSemiBold
+	liteSettingsButton.Parent = root
+	addCorner(liteSettingsButton, UDim.new(0, 5))
+	local litePrefs = Instance.new('Frame')
+	litePrefs.Name = 'LitePreferences'
+	litePrefs.Size = UDim2.fromOffset(260, 132)
+	litePrefs.Position = UDim2.new(0, 198, 1, -150)
+	litePrefs.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
+	litePrefs.BorderSizePixel = 0
+	litePrefs.Visible = false
+	litePrefs.ZIndex = 75
+	litePrefs.Parent = root
+	addCorner(litePrefs, UDim.new(0, 6))
+	local prefsTitle = Instance.new('TextLabel')
+	prefsTitle.Size = UDim2.new(1, -42, 0, 32)
+	prefsTitle.Position = UDim2.fromOffset(12, 4)
+	prefsTitle.BackgroundTransparency = 1
+	prefsTitle.Text = 'Lite UI Settings'
+	prefsTitle.TextColor3 = uipallet.Text
+	prefsTitle.TextSize = 13
+	prefsTitle.FontFace = uipallet.FontSemiBold
+	prefsTitle.TextXAlignment = Enum.TextXAlignment.Left
+	prefsTitle.ZIndex = 76
+	prefsTitle.Parent = litePrefs
+	local prefsClose = Instance.new('TextButton')
+	prefsClose.Size = UDim2.fromOffset(24, 24)
+	prefsClose.Position = UDim2.new(1, -30, 0, 6)
+	prefsClose.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	prefsClose.BorderSizePixel = 0
+	prefsClose.Text = '×'
+	prefsClose.TextColor3 = uipallet.Text
+	prefsClose.TextSize = 16
+	prefsClose.ZIndex = 76
+	prefsClose.Parent = litePrefs
+	addCorner(prefsClose, UDim.new(0, 4))
+	local scaleCaption = Instance.new('TextLabel')
+	scaleCaption.Size = UDim2.new(1, -24, 0, 22)
+	scaleCaption.Position = UDim2.fromOffset(12, 40)
+	scaleCaption.BackgroundTransparency = 1
+	scaleCaption.TextColor3 = uipallet.Text
+	scaleCaption.TextSize = 11
+	scaleCaption.FontFace = uipallet.Font
+	scaleCaption.TextXAlignment = Enum.TextXAlignment.Left
+	scaleCaption.ZIndex = 76
+	scaleCaption.Parent = litePrefs
+	local scaleMinus = Instance.new('TextButton')
+	scaleMinus.Size = UDim2.fromOffset(28, 24)
+	scaleMinus.Position = UDim2.fromOffset(12, 78)
+	scaleMinus.Text = '−'
+	scaleMinus.TextColor3 = uipallet.Text
+	scaleMinus.TextSize = 16
+	scaleMinus.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	scaleMinus.ZIndex = 76
+	scaleMinus.Parent = litePrefs
+	addCorner(scaleMinus, UDim.new(0, 4))
+	local scalePlus = Instance.new('TextButton')
+	scalePlus.Size = UDim2.fromOffset(28, 24)
+	scalePlus.Position = UDim2.new(1, -40, 0, 78)
+	scalePlus.Text = '+'
+	scalePlus.TextColor3 = uipallet.Text
+	scalePlus.TextSize = 16
+	scalePlus.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	scalePlus.ZIndex = 76
+	scalePlus.Parent = litePrefs
+	addCorner(scalePlus, UDim.new(0, 4))
+	local scaleTrack = Instance.new('Frame')
+	scaleTrack.Size = UDim2.new(1, -92, 0, 5)
+	scaleTrack.Position = UDim2.fromOffset(48, 88)
+	scaleTrack.BackgroundColor3 = color.Light(uipallet.Main, 0.18)
+	scaleTrack.BorderSizePixel = 0
+	scaleTrack.ZIndex = 76
+	scaleTrack.Parent = litePrefs
+	addCorner(scaleTrack, UDim.new(1, 0))
+	local scaleFill = Instance.new('Frame')
+	scaleFill.Size = UDim2.fromScale((math.clamp(self.LiteUIScaleValue or 1, 0.7, 1.3) - 0.7) / 0.6, 1)
+	scaleFill.BackgroundColor3 = uipallet.Main
+	scaleFill.BorderSizePixel = 0
+	scaleFill.ZIndex = 77
+	scaleFill.Parent = scaleTrack
+	addCorner(scaleFill, UDim.new(1, 0))
+	local function setLiteScale(value)
+		self.LiteUIScaleValue = math.clamp(math.floor(value * 100 + 0.5) / 100, 0.7, 1.3)
+		if self.ApplyLiteUIScale then self:ApplyLiteUIScale() end
+		scaleCaption.Text = 'UI Scale     ' .. tostring(math.floor(self.LiteUIScaleValue * 100 + 0.5)) .. '%'
+		scaleFill.Size = UDim2.fromScale((self.LiteUIScaleValue - 0.7) / 0.6, 1)
+	end
+	setLiteScale(self.LiteUIScaleValue or 1)
+	scaleMinus.MouseButton1Click:Connect(function() setLiteScale((self.LiteUIScaleValue or 1) - 0.05) end)
+	scalePlus.MouseButton1Click:Connect(function() setLiteScale((self.LiteUIScaleValue or 1) + 0.05) end)
+	local scaleDragging = false
+	scaleTrack.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then scaleDragging = true end
+	end)
+	inputService.InputChanged:Connect(function(input)
+		if scaleDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local ratio = math.clamp((input.Position.X - scaleTrack.AbsolutePosition.X) / scaleTrack.AbsoluteSize.X, 0, 1)
+			setLiteScale(0.7 + ratio * 0.6)
+		end
+	end)
+	inputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then scaleDragging = false end
+	end)
+	liteSettingsButton.MouseButton1Click:Connect(function() litePrefs.Visible = not litePrefs.Visible end)
+	prefsClose.MouseButton1Click:Connect(function() litePrefs.Visible = false end)
 
 	toolsPanel = Instance.new('Frame')
 	toolsPanel.Name = 'VapeToolsPanel'
@@ -10135,11 +10293,10 @@ function mainapi:InitLiteUI()
 					setCardState(cardData, module)
 				end)
 				dots.MouseButton1Click:Connect(function()
-					if module.OpenSettings then
+					if mainapi.ToggleLiteModuleSettings then
+						mainapi:ToggleLiteModuleSettings(module)
+					elseif module.OpenSettings then
 						module:OpenSettings()
-					else
-						local button = module.Object and module.Object:FindFirstChild('Dots')
-						if button then button:Activate() end
 					end
 				end)
 				local function connectRightClick(guiObject)
@@ -10149,7 +10306,7 @@ function mainapi:InitLiteUI()
 						end
 					end)
 				end
-				for _, guiObject in {card, name} do connectRightClick(guiObject) end
+				connectRightClick(card)
 				star.MouseButton1Click:Connect(function()
 					module.LitePinned = not module.LitePinned
 					setCardState(cardData, module)
