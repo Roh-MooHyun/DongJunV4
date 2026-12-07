@@ -177,18 +177,6 @@ local function attachGuiModeSwitcher(ui)
 			switchGuiMode(guiMode == 'lite' and 'new' or 'lite')
 		end
 	end
-
-	local targetCategory = ui.Categories and ui.Categories.Main
-	if targetCategory and type(targetCategory.CreateDropdown) == 'function' then
-		pcall(function()
-			targetCategory:CreateDropdown({
-				Name = 'Interface',
-				List = {'V4', 'Lite'},
-				Default = guiMode == 'lite' and 'Lite' or 'V4',
-				Function = function(value) switchGuiMode(value) end
-			})
-		end)
-	end
 end
 
 local function finishLoading()
