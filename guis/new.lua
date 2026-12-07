@@ -8445,6 +8445,24 @@ scaleslider = guipane:CreateSlider({
 	Visible = false
 })
 guipane:CreateDropdown({
+	Name = 'Interface',
+	List = {'V4', 'Lite'},
+	Default = (tostring(shared.DongJunGuiMode or 'V4'):lower() == 'lite') and 'Lite' or 'V4',
+	Function = function(val, mouse)
+		if not mouse then return end
+		local mode = tostring(val):lower() == 'lite' and 'Lite' or 'V4'
+		if mainapi.SwitchGuiMode then
+			mainapi:SwitchGuiMode(mode)
+		else
+			mainapi.GuiOpen = clickgui and clickgui.Visible or mainapi.GuiOpen == true
+			mainapi:SetGuiMode(mode)
+			pcall(writefile, 'newvape/profiles/guimode.txt', mode)
+			shared.DongJunGuiMode = mode
+		end
+	end,
+	Tooltip = 'Switch between the classic V4 interface and the separate Lite interface without restarting the script.'
+})
+guipane:CreateDropdown({
 	Name = 'GUI Theme',
 	List = inputService.TouchEnabled and {'new', 'old'} or {'new', 'old', 'rise'},
 	Function = function(val, mouse)
@@ -9760,6 +9778,10 @@ end
 function mainapi:SetGuiMode(mode)
 	local normalized = tostring(mode or 'V4'):lower()
 	local lite = normalized == 'lite'
+	-- Preserve the currently open state when changing interfaces from the GUI settings panel.
+	if self.GuiOpen == nil then
+		self.GuiOpen = clickgui and clickgui.Visible == true or false
+	end
 	if lite then self:InitLiteUI() end
 	for _, module in pairs(self.Modules) do
 		if module.SettingsShadow then
