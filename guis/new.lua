@@ -9595,13 +9595,35 @@ function mainapi:InitLiteUI()
 		if api.LiteOverlayScale then api.LiteOverlayScale.Scale = value end
 	end
 	self.LiteWindow = root
+	local activeLiteDrag = nil
+	local liteGradientTargets = {}
+	local liteAccentHue = self.LiteAccentHue or 0.46
+	local function liteAccentColors()
+		return Color3.fromHSV(liteAccentHue % 1, 0.78, 0.88), Color3.fromHSV((liteAccentHue + 0.13) % 1, 0.72, 1)
+	end
+	local function registerLiteGradient(object)
+		if not object or not object:IsA('GuiObject') then return end
+		local gradient = object:FindFirstChildOfClass('UIGradient')
+		if not gradient then gradient = Instance.new('UIGradient'); gradient.Parent = object end
+		gradient.Rotation = 0
+		local first, second = liteAccentColors()
+		gradient.Color = ColorSequence.new(first, second)
+		liteGradientTargets[object] = gradient
+		return gradient
+	end
+	local function updateLiteGradientTheme()
+		local first, second = liteAccentColors()
+		for object, gradient in pairs(liteGradientTargets) do
+			if object and object.Parent and gradient and gradient.Parent then gradient.Color = ColorSequence.new(first, second) else liteGradientTargets[object] = nil end
+		end
+	end
+	self.UpdateLiteTheme = updateLiteGradientTheme
 
 	-- Each module gets its own detached settings window. This allows several
 	-- module settings panes to remain open at the same time without moving one
 	-- module's children into a shared single-purpose panel.
 	local liteSettingsWindows = {}
 	local liteSettingsZ = 90
-	local toolsPanel
 	local function restoreLiteModuleSettings(module)
 		local record = liteSettingsWindows[module]
 		if not record then return end
@@ -9613,6 +9635,14 @@ function mainapi:InitLiteUI()
 			children.Size = record.originalSize or children.Size
 			children.Visible = record.originalVisible == true
 			children.BackgroundTransparency = record.originalBackgroundTransparency or 0
+			for obj, oldColor in pairs(record.accentOriginals or {}) do
+				if obj and obj.Parent then
+					local gradient = obj:FindFirstChildOfClass('UIGradient')
+					if gradient then gradient:Destroy() end
+					liteGradientTargets[obj] = nil
+					obj.BackgroundColor3 = oldColor
+				end
+			end
 			for obj, oldZ in pairs(record.zIndexes or {}) do
 				if obj and obj.Parent then obj.ZIndex = oldZ end
 			end
@@ -9632,7 +9662,6 @@ function mainapi:InitLiteUI()
 				end
 			end
 		end
-		if toolsPanel then toolsPanel.Visible = false end
 		local prefs = root:FindFirstChild('LitePreferences')
 		if prefs then prefs.Visible = false end
 	end
@@ -9697,9 +9726,9 @@ function mainapi:InitLiteUI()
 		local shadow = Instance.new('Frame')
 		shadow.Name = 'LiteSettingsShadow_' .. tostring(module.Name or 'Module'):gsub('[^%w_]', '')
 		shadow.Size = UDim2.fromOffset(width / factor, height / factor)
-		shadow.Position = UDim2.fromOffset(x / factor + 5, y / factor + 5)
+		shadow.Position = UDim2.fromOffset(x / factor + 2, y / factor + 2)
 		shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-		shadow.BackgroundTransparency = 0.48
+		shadow.BackgroundTransparency = 0.76
 		shadow.BorderSizePixel = 0
 		shadow.ZIndex = liteSettingsZ + 1
 		shadow.Parent = overlayLayer
@@ -9722,6 +9751,14 @@ function mainapi:InitLiteUI()
 		outline.Transparency = 0.55
 		outline.Thickness = 1
 		outline.Parent = window
+		local accentStrip = Instance.new('Frame')
+		accentStrip.Name = 'AccentStrip'
+		accentStrip.Size = UDim2.new(1, 0, 0, 3)
+		accentStrip.BackgroundColor3 = Color3.new(1, 1, 1)
+		accentStrip.BorderSizePixel = 0
+		accentStrip.ZIndex = liteSettingsZ + 2
+		accentStrip.Parent = window
+		registerLiteGradient(accentStrip)
 		local header = Instance.new('Frame')
 		header.Size = UDim2.new(1, 0, 0, 42)
 		header.BackgroundTransparency = 1
@@ -9767,7 +9804,8 @@ function mainapi:InitLiteUI()
 			originalSize = children.Size,
 			originalVisible = children.Visible,
 			originalBackgroundTransparency = children.BackgroundTransparency,
-			zIndexes = {}
+			zIndexes = {},
+			accentOriginals = {}
 		}
 		for _, obj in ipairs(children:GetDescendants()) do if obj:IsA('GuiObject') then record.zIndexes[obj] = obj.ZIndex end end
 		liteSettingsWindows[module] = record
@@ -9777,8 +9815,18 @@ function mainapi:InitLiteUI()
 		children.BackgroundTransparency = 1
 		children.ZIndex = liteSettingsZ + 2
 		children.Size = UDim2.new(1, 0, 0, 1)
+		local originalVapeAccent = Color3.fromHSV(mainapi.GUIColor.Hue, mainapi.GUIColor.Sat, mainapi.GUIColor.Value)
 		for _, obj in ipairs(children:GetDescendants()) do
-			if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, liteSettingsZ + 3) end
+			if obj:IsA('GuiObject') then
+				obj.ZIndex = math.max(obj.ZIndex, liteSettingsZ + 3)
+				local bg = obj.BackgroundColor3
+				local delta = math.abs(bg.R - originalVapeAccent.R) + math.abs(bg.G - originalVapeAccent.G) + math.abs(bg.B - originalVapeAccent.B)
+				if obj.BackgroundTransparency < 1 and delta < 0.09 and not obj:FindFirstChildOfClass('UIGradient') then
+					record.accentOriginals[obj] = bg
+					obj.BackgroundColor3 = Color3.new(1, 1, 1)
+					registerLiteGradient(obj)
+				end
+			end
 		end
 		local layout = children:FindFirstChildOfClass('UIListLayout')
 		local function updateCanvas()
@@ -9793,7 +9841,17 @@ function mainapi:InitLiteUI()
 		local dragging, dragStart, startAbs = false, nil, nil
 		header.Active = true
 		header.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if input.UserInputType == Enum.UserInputType.MouseButton1 and not activeLiteDrag then
+				local pointer = input.Position
+				-- The highest visible detached window owns the pointer when headers overlap.
+				local topZ = window.ZIndex
+				for _, other in pairs(liteSettingsWindows) do
+					if other.window and other.window.Parent and other.window.Visible then
+						local pos, size = other.window.AbsolutePosition, other.window.AbsoluteSize
+						if pointer.X >= pos.X and pointer.X <= pos.X + size.X and pointer.Y >= pos.Y and pointer.Y <= pos.Y + 42 and other.window.ZIndex > topZ then return end
+					end
+				end
+				activeLiteDrag = window
 				dragging = true
 				dragStart = input.Position
 				startAbs = window.AbsolutePosition
@@ -9804,40 +9862,22 @@ function mainapi:InitLiteUI()
 			end
 		end)
 		local dragChanged = inputService.InputChanged:Connect(function(input)
-			if not dragging or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+			if not dragging or activeLiteDrag ~= window or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
 			local delta = input.Position - dragStart
 			local absX, absY = startAbs.X + delta.X, startAbs.Y + delta.Y
 			local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
 			absX = math.clamp(absX, 4, math.max(4, viewport.X - window.AbsoluteSize.X - 4))
 			absY = math.clamp(absY, 4, math.max(4, viewport.Y - window.AbsoluteSize.Y - 4))
-			local function overlapArea(ax, ay, aw, ah, bx, by, bw, bh)
-				local w = math.max(0, math.min(ax + aw, bx + bw) - math.max(ax, bx))
-				local h = math.max(0, math.min(ay + ah, by + bh) - math.max(ay, by))
-				return w * h
-			end
-			local allowed = true
-			for otherModule, other in pairs(liteSettingsWindows) do
-				if otherModule ~= module and other.window and other.window.Parent then
-					local op, os = other.window.AbsolutePosition, other.window.AbsoluteSize
-					local before = overlapArea(window.AbsolutePosition.X, window.AbsolutePosition.Y, window.AbsoluteSize.X, window.AbsoluteSize.Y, op.X, op.Y, os.X, os.Y)
-					local after = overlapArea(absX, absY, window.AbsoluteSize.X, window.AbsoluteSize.Y, op.X, op.Y, os.X, os.Y)
-					if after > before then allowed = false break end
-				end
-			end
-			if allowed then
-				local parentPos = overlayLayer.AbsolutePosition
-				window.Position = UDim2.fromOffset((absX - parentPos.X) / factor, (absY - parentPos.Y) / factor)
-				shadow.Position = UDim2.fromOffset(window.Position.X.Offset + 5, window.Position.Y.Offset + 5)
-				startAbs = Vector2.new(absX, absY)
-				dragStart = input.Position
-			end
+			local parentPos = overlayLayer.AbsolutePosition
+			window.Position = UDim2.fromOffset((absX - parentPos.X) / factor, (absY - parentPos.Y) / factor)
+			shadow.Position = UDim2.fromOffset(window.Position.X.Offset + 2, window.Position.Y.Offset + 2)
 		end)
 		local dragEnded = inputService.InputEnded:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+			if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false; if activeLiteDrag == window then activeLiteDrag = nil end end
 		end)
 		window.Destroying:Connect(function() dragChanged:Disconnect(); dragEnded:Disconnect() end)
 		close.MouseButton1Click:Connect(function() restoreLiteModuleSettings(module) end)
-		shadow.Position = UDim2.fromOffset(x / factor + 5, y / factor + 5)
+		shadow.Position = UDim2.fromOffset(x / factor + 2, y / factor + 2)
 		tween:Tween(window, uipallet.Tween, {Position = UDim2.fromOffset(x / factor, y / factor)})
 		return window
 	end
@@ -9850,6 +9890,13 @@ function mainapi:InitLiteUI()
 	header.Size = UDim2.new(1, 0, 0, 54)
 	header.BackgroundTransparency = 1
 	header.Parent = root
+	local mainAccentStrip = Instance.new('Frame')
+	mainAccentStrip.Name = 'AccentStrip'
+	mainAccentStrip.Size = UDim2.new(1, 0, 0, 3)
+	mainAccentStrip.BackgroundColor3 = Color3.new(1, 1, 1)
+	mainAccentStrip.BorderSizePixel = 0
+	mainAccentStrip.Parent = header
+	registerLiteGradient(mainAccentStrip)
 	local brand = Instance.new('TextLabel')
 	brand.Size = UDim2.fromOffset(220, 32)
 	brand.Position = UDim2.fromOffset(20, 11)
@@ -9881,6 +9928,7 @@ function mainapi:InitLiteUI()
 	modeButton.FontFace = uipallet.Font
 	modeButton.Parent = header
 	addCorner(modeButton, UDim.new(0, 5))
+	registerLiteGradient(modeButton)
 	modeButton.MouseButton1Click:Connect(function()
 		if self.SwitchGuiMode then self:SwitchGuiMode('V4') else self:SetGuiMode('V4') end
 	end)
@@ -9894,17 +9942,25 @@ function mainapi:InitLiteUI()
 				local pos, size = guiObject.AbsolutePosition, guiObject.AbsoluteSize
 				return pointer.X >= pos.X and pointer.X <= pos.X + size.X and pointer.Y >= pos.Y and pointer.Y <= pos.Y + size.Y
 			end
-			if inside(close) or inside(modeButton) then return end
+			if inside(close) or inside(modeButton) or activeLiteDrag then return end
+			for _, record in pairs(liteSettingsWindows) do
+				local win = record.window
+				if win and win.Parent and win.Visible then
+					local pos, size = win.AbsolutePosition, win.AbsoluteSize
+					if pointer.X >= pos.X and pointer.X <= pos.X + size.X and pointer.Y >= pos.Y and pointer.Y <= pos.Y + 42 then return end
+				end
+			end
+			activeLiteDrag = root
 			rootDragging = true
 			rootDragStart = input.Position
-			rootStartPos = root.Position
+			rootStartPos = root.AbsolutePosition
 		end
 	end)
 	local rootDragChanged = inputService.InputChanged:Connect(function(input)
-		if not rootDragging or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+		if not rootDragging or activeLiteDrag ~= root or input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
 		local delta = input.Position - rootDragStart
 		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
-		local currentAbs = root.AbsolutePosition
+		local currentAbs = rootStartPos
 		local desiredX = math.clamp(currentAbs.X + delta.X, 4, math.max(4, viewport.X - root.AbsoluteSize.X - 4))
 		local desiredY = math.clamp(currentAbs.Y + delta.Y, 4, math.max(4, viewport.Y - root.AbsoluteSize.Y - 4))
 		local parentPos, parentSize = scaledgui.AbsolutePosition, scaledgui.AbsoluteSize
@@ -9912,10 +9968,9 @@ function mainapi:InitLiteUI()
 		local centerX = parentPos.X + parentSize.X * 0.5
 		local centerY = parentPos.Y + parentSize.Y * 0.5
 		root.Position = UDim2.new(0.5, (desiredX + root.AbsoluteSize.X * 0.5 - centerX) / parentScale, 0.5, (desiredY + root.AbsoluteSize.Y * 0.5 - centerY) / parentScale)
-		rootDragStart = input.Position
 	end)
 	local rootDragEnded = inputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then rootDragging = false end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then rootDragging = false; if activeLiteDrag == root then activeLiteDrag = nil end end
 	end)
 	root.Destroying:Connect(function() rootDragChanged:Disconnect(); rootDragEnded:Disconnect() end)
 
@@ -9937,36 +9992,24 @@ function mainapi:InitLiteUI()
 	navPadding.PaddingRight = UDim.new(0, 9)
 	navPadding.Parent = sidebar
 
-	-- Compact Vape Tools launcher. The tools live in a slide-out panel, not a large footer.
-	local toolsButton = Instance.new('TextButton')
-	toolsButton.Name = 'VapeToolsButton'
-	toolsButton.Size = UDim2.fromOffset(170, 30)
-	toolsButton.Position = UDim2.new(0, 20, 1, -42)
-	toolsButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
-	toolsButton.BorderSizePixel = 0
-	toolsButton.Text = 'Vape Tools  ⚙'
-	toolsButton.TextColor3 = uipallet.Text
-	toolsButton.TextSize = 11
-	toolsButton.FontFace = uipallet.FontSemiBold
-	toolsButton.Parent = root
-	addCorner(toolsButton, UDim.new(0, 5))
-
+	-- One compact Settings entry replaces the nonfunctional legacy Vape Tools panel.
 	-- Lite-only preferences panel: scale is controlled directly inside Lite UI.
 	local liteSettingsButton = Instance.new('TextButton')
-	liteSettingsButton.Name = 'LiteSettingsButton'
+	liteSettingsButton.Name = 'SettingsButton'
 	liteSettingsButton.Size = UDim2.fromOffset(170, 28)
-	liteSettingsButton.Position = UDim2.new(0, 20, 1, -76)
+	liteSettingsButton.Position = UDim2.new(0, 20, 1, -42)
 	liteSettingsButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
 	liteSettingsButton.BorderSizePixel = 0
-	liteSettingsButton.Text = 'Lite Settings  ⚙'
+	liteSettingsButton.Text = 'Settings  ⚙'
 	liteSettingsButton.TextColor3 = uipallet.Text
 	liteSettingsButton.TextSize = 11
 	liteSettingsButton.FontFace = uipallet.FontSemiBold
 	liteSettingsButton.Parent = root
 	addCorner(liteSettingsButton, UDim.new(0, 5))
+	registerLiteGradient(liteSettingsButton)
 	local litePrefs = Instance.new('Frame')
 	litePrefs.Name = 'LitePreferences'
-	litePrefs.Size = UDim2.fromOffset(260, 132)
+	litePrefs.Size = UDim2.fromOffset(280, 220)
 	litePrefs.Position = UDim2.new(0, 198, 1, -150)
 	litePrefs.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
 	litePrefs.BorderSizePixel = 0
@@ -9978,7 +10021,7 @@ function mainapi:InitLiteUI()
 	prefsTitle.Size = UDim2.new(1, -42, 0, 32)
 	prefsTitle.Position = UDim2.fromOffset(12, 4)
 	prefsTitle.BackgroundTransparency = 1
-	prefsTitle.Text = 'Lite UI Settings'
+	prefsTitle.Text = 'Lite Settings'
 	prefsTitle.TextColor3 = uipallet.Text
 	prefsTitle.TextSize = 13
 	prefsTitle.FontFace = uipallet.FontSemiBold
@@ -9998,7 +10041,7 @@ function mainapi:InitLiteUI()
 	addCorner(prefsClose, UDim.new(0, 4))
 	local scaleCaption = Instance.new('TextLabel')
 	scaleCaption.Size = UDim2.new(1, -24, 0, 22)
-	scaleCaption.Position = UDim2.fromOffset(12, 40)
+	scaleCaption.Position = UDim2.fromOffset(12, 38)
 	scaleCaption.BackgroundTransparency = 1
 	scaleCaption.TextColor3 = uipallet.Text
 	scaleCaption.TextSize = 11
@@ -10008,7 +10051,7 @@ function mainapi:InitLiteUI()
 	scaleCaption.Parent = litePrefs
 	local scaleMinus = Instance.new('TextButton')
 	scaleMinus.Size = UDim2.fromOffset(28, 24)
-	scaleMinus.Position = UDim2.fromOffset(12, 78)
+	scaleMinus.Position = UDim2.fromOffset(12, 76)
 	scaleMinus.Text = '−'
 	scaleMinus.TextColor3 = uipallet.Text
 	scaleMinus.TextSize = 16
@@ -10018,7 +10061,7 @@ function mainapi:InitLiteUI()
 	addCorner(scaleMinus, UDim.new(0, 4))
 	local scalePlus = Instance.new('TextButton')
 	scalePlus.Size = UDim2.fromOffset(28, 24)
-	scalePlus.Position = UDim2.new(1, -40, 0, 78)
+	scalePlus.Position = UDim2.new(1, -40, 0, 76)
 	scalePlus.Text = '+'
 	scalePlus.TextColor3 = uipallet.Text
 	scalePlus.TextSize = 16
@@ -10028,7 +10071,7 @@ function mainapi:InitLiteUI()
 	addCorner(scalePlus, UDim.new(0, 4))
 	local scaleTrack = Instance.new('Frame')
 	scaleTrack.Size = UDim2.new(1, -92, 0, 5)
-	scaleTrack.Position = UDim2.fromOffset(48, 88)
+	scaleTrack.Position = UDim2.fromOffset(48, 86)
 	scaleTrack.BackgroundColor3 = color.Light(uipallet.Main, 0.18)
 	scaleTrack.BorderSizePixel = 0
 	scaleTrack.ZIndex = 76
@@ -10041,6 +10084,7 @@ function mainapi:InitLiteUI()
 	scaleFill.ZIndex = 77
 	scaleFill.Parent = scaleTrack
 	addCorner(scaleFill, UDim.new(1, 0))
+	registerLiteGradient(scaleFill)
 	local scaleKnob = Instance.new('Frame')
 	scaleKnob.Name = 'ScaleKnob'
 	scaleKnob.Size = UDim2.fromOffset(12, 12)
@@ -10051,6 +10095,49 @@ function mainapi:InitLiteUI()
 	scaleKnob.ZIndex = 78
 	scaleKnob.Parent = scaleTrack
 	addCorner(scaleKnob, UDim.new(1, 0))
+	registerLiteGradient(scaleKnob)
+	local colorCaption = Instance.new('TextLabel')
+	colorCaption.Size = UDim2.new(1, -24, 0, 22)
+	colorCaption.Position = UDim2.fromOffset(12, 118)
+	colorCaption.BackgroundTransparency = 1
+	colorCaption.Text = 'Accent gradient'
+	colorCaption.TextColor3 = uipallet.Text
+	colorCaption.TextSize = 11
+	colorCaption.FontFace = uipallet.Font
+	colorCaption.TextXAlignment = Enum.TextXAlignment.Left
+	colorCaption.ZIndex = 76
+	colorCaption.Parent = litePrefs
+	local hueTrack = Instance.new('Frame')
+	hueTrack.Size = UDim2.new(1, -24, 0, 8)
+	hueTrack.Position = UDim2.fromOffset(12, 154)
+	hueTrack.BackgroundColor3 = Color3.new(1, 1, 1)
+	hueTrack.BorderSizePixel = 0
+	hueTrack.ZIndex = 76
+	hueTrack.Parent = litePrefs
+	addCorner(hueTrack, UDim.new(1, 0))
+	local hueGradient = Instance.new('UIGradient')
+	hueGradient.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 70, 90)), ColorSequenceKeypoint.new(0.18, Color3.fromRGB(255, 210, 70)), ColorSequenceKeypoint.new(0.36, Color3.fromRGB(80, 230, 130)), ColorSequenceKeypoint.new(0.54, Color3.fromRGB(60, 210, 240)), ColorSequenceKeypoint.new(0.72, Color3.fromRGB(100, 100, 255)), ColorSequenceKeypoint.new(0.88, Color3.fromRGB(220, 80, 240)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 70, 90))})
+	hueGradient.Parent = hueTrack
+	local hueKnob = Instance.new('Frame')
+	hueKnob.Size = UDim2.fromOffset(14, 14)
+	hueKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+	hueKnob.Position = UDim2.new(liteAccentHue % 1, 0, 0.5, 0)
+	hueKnob.BackgroundColor3 = Color3.new(1, 1, 1)
+	hueKnob.BorderSizePixel = 0
+	hueKnob.ZIndex = 78
+	hueKnob.Parent = hueTrack
+	addCorner(hueKnob, UDim.new(1, 0))
+	registerLiteGradient(hueKnob)
+	local hueDragging = false
+	local function setLiteHue(value)
+		liteAccentHue = value % 1
+		self.LiteAccentHue = liteAccentHue
+		hueKnob.Position = UDim2.new(liteAccentHue, 0, 0.5, 0)
+		updateLiteGradientTheme()
+	end
+	hueTrack.InputBegan:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then hueDragging = true; setLiteHue((input.Position.X - hueTrack.AbsolutePosition.X) / math.max(1, hueTrack.AbsoluteSize.X)) end end)
+	inputService.InputChanged:Connect(function(input) if hueDragging and input.UserInputType == Enum.UserInputType.MouseMovement then setLiteHue((input.Position.X - hueTrack.AbsolutePosition.X) / math.max(1, hueTrack.AbsoluteSize.X)) end end)
+	inputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then hueDragging = false end end)
 	local function setLiteScale(value)
 		self.LiteUIScaleValue = math.clamp(math.floor(value * 100 + 0.5) / 100, 0.7, 1.3)
 		if self.ApplyLiteUIScale then self:ApplyLiteUIScale() end
@@ -10078,125 +10165,7 @@ function mainapi:InitLiteUI()
 	liteSettingsButton.MouseButton1Click:Connect(function() litePrefs.Visible = not litePrefs.Visible end)
 	prefsClose.MouseButton1Click:Connect(function() litePrefs.Visible = false end)
 
-	toolsPanel = Instance.new('Frame')
-	toolsPanel.Name = 'VapeToolsPanel'
-	toolsPanel.Size = UDim2.new(0, 270, 1, -58)
-	toolsPanel.Position = UDim2.new(1, 0, 0, 58)
-	toolsPanel.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
-	toolsPanel.BorderSizePixel = 0
-	toolsPanel.Visible = false
-	toolsPanel.ZIndex = 70
-	toolsPanel.Parent = root
-	addCorner(toolsPanel, UDim.new(0, 6))
-	local toolsTitle = Instance.new('TextLabel')
-	toolsTitle.Size = UDim2.new(1, -48, 0, 38)
-	toolsTitle.Position = UDim2.fromOffset(14, 4)
-	toolsTitle.BackgroundTransparency = 1
-	toolsTitle.Text = 'Vape Tools'
-	toolsTitle.TextColor3 = uipallet.Text
-	toolsTitle.TextSize = 14
-	toolsTitle.FontFace = uipallet.FontSemiBold
-	toolsTitle.TextXAlignment = Enum.TextXAlignment.Left
-	toolsTitle.ZIndex = 71
-	toolsTitle.Parent = toolsPanel
-	local toolsClose = Instance.new('TextButton')
-	toolsClose.Size = UDim2.fromOffset(28, 26)
-	toolsClose.Position = UDim2.new(1, -36, 0, 9)
-	toolsClose.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
-	toolsClose.BorderSizePixel = 0
-	toolsClose.Text = '×'
-	toolsClose.TextColor3 = uipallet.Text
-	toolsClose.TextSize = 18
-	toolsClose.ZIndex = 71
-	toolsClose.Parent = toolsPanel
-	addCorner(toolsClose, UDim.new(0, 4))
-	local toolsList = Instance.new('Frame')
-	toolsList.Size = UDim2.new(1, -20, 1, -54)
-	toolsList.Position = UDim2.fromOffset(10, 46)
-	toolsList.BackgroundTransparency = 1
-	toolsList.ZIndex = 71
-	toolsList.Parent = toolsPanel
-	local toolsListLayout = Instance.new('UIListLayout')
-	toolsListLayout.Padding = UDim.new(0, 7)
-	toolsListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	toolsListLayout.Parent = toolsList
-	local function setToolsPanel(open)
-		if open then
-			toolsPanel.Visible = true
-			toolsPanel.Position = UDim2.new(1, 0, 0, 58)
-			tween:Tween(toolsPanel, uipallet.Tween, {Position = UDim2.new(1, -270, 0, 58)})
-		else
-			tween:Tween(toolsPanel, uipallet.Tween, {Position = UDim2.new(1, 0, 0, 58)})
-			task.delay(0.22, function() if toolsPanel.Parent then toolsPanel.Visible = false end end)
-		end
-	end
-	toolsButton.MouseButton1Click:Connect(function() setToolsPanel(not toolsPanel.Visible) end)
-	toolsClose.MouseButton1Click:Connect(function() setToolsPanel(false) end)
-	local function addToolRow(label, overlayName, order)
-		local row = Instance.new('TextButton')
-		row.Name = overlayName .. 'Toggle'
-		row.LayoutOrder = order
-		row.Size = UDim2.new(1, 0, 0, 38)
-		row.BackgroundColor3 = color.Light(uipallet.Main, 0.06)
-		row.BorderSizePixel = 0
-		row.Text = ''
-		row.ZIndex = 72
-		row.Parent = toolsList
-		addCorner(row, UDim.new(0, 5))
-		local caption = Instance.new('TextLabel')
-		caption.Size = UDim2.new(1, -58, 1, 0)
-		caption.Position = UDim2.fromOffset(11, 0)
-		caption.BackgroundTransparency = 1
-		caption.Text = label
-		caption.TextColor3 = uipallet.Text
-		caption.TextSize = 12
-		caption.FontFace = uipallet.Font
-		caption.TextXAlignment = Enum.TextXAlignment.Left
-		caption.ZIndex = 73
-		caption.Parent = row
-		local status = Instance.new('TextLabel')
-		status.Size = UDim2.fromOffset(42, 22)
-		status.Position = UDim2.new(1, -48, 0.5, -11)
-		status.BackgroundColor3 = color.Light(uipallet.Main, 0.12)
-		status.BorderSizePixel = 0
-		status.TextColor3 = uipallet.Text
-		status.TextSize = 10
-		status.FontFace = uipallet.FontSemiBold
-		status.ZIndex = 73
-		status.Parent = row
-		addCorner(status, UDim.new(0, 4))
-		local function update()
-			local overlay = self[overlayName]
-			local enabled = overlay and overlay.Button and overlay.Button.Enabled == true
-			status.Text = enabled and 'ON' or 'OFF'
-			status.BackgroundColor3 = enabled and Color3.fromRGB(25, 115, 82) or color.Light(uipallet.Main, 0.12)
-		end
-		row.MouseButton1Click:Connect(function()
-			local overlay = self[overlayName]
-			if overlay and overlay.Button then overlay.Button:Toggle(); update() end
-		end)
-		update()
-		return update
-	end
-	local updateTextTool = addToolRow('Text GUI', 'TextGUIOverlay', 1)
-	local updateTargetTool = addToolRow('Target Info', 'TargetInfoOverlay', 2)
-	local settingsRow = Instance.new('TextButton')
-	settingsRow.LayoutOrder = 3
-	settingsRow.Size = UDim2.new(1, 0, 0, 38)
-	settingsRow.BackgroundColor3 = color.Light(uipallet.Main, 0.06)
-	settingsRow.BorderSizePixel = 0
-	settingsRow.Text = 'Open original Vape settings  ›'
-	settingsRow.TextColor3 = uipallet.Text
-	settingsRow.TextSize = 11
-	settingsRow.FontFace = uipallet.Font
-	settingsRow.ZIndex = 72
-	settingsRow.Parent = toolsList
-	addCorner(settingsRow, UDim.new(0, 5))
-	settingsRow.MouseButton1Click:Connect(function()
-		if self.SetGuiMode then self:SetGuiMode('V4') end
-		self.GuiOpen = true
-		if clickgui then clickgui.Visible = true end
-	end)
+	-- Legacy Vape Tools panel removed; supported Lite controls are consolidated in Settings.
 
 	local content = Instance.new('Frame')
 	content.Name = 'Content'
@@ -10274,8 +10243,31 @@ function mainapi:InitLiteUI()
 	local function setCardState(card, module)
 		local enabled = module.Enabled == true
 		card.Object.BackgroundColor3 = enabled and color.Light(uipallet.Main, 0.10) or color.Dark(uipallet.Main, 0.02)
-		card.Toggle.Text = enabled and 'ON' or 'OFF'
-		card.Toggle.BackgroundColor3 = enabled and Color3.fromRGB(35, 135, 95) or color.Light(uipallet.Main, 0.10)
+		card.Toggle.BackgroundColor3 = enabled and Color3.fromRGB(25, 125, 92) or color.Light(uipallet.Main, 0.16)
+		local knob = card.Toggle:FindFirstChild('Knob')
+		local knobTarget = enabled and UDim2.new(1, -17, 0, 3) or UDim2.fromOffset(3, 3)
+		local stateChanged = card.LiteEnabledState ~= enabled
+		if knob and stateChanged then tween:Tween(knob, uipallet.Tween, {Position = knobTarget}) end
+		card.LiteEnabledState = enabled
+		local switchGradient = card.Toggle:FindFirstChildOfClass('UIGradient')
+		if enabled then
+			if not switchGradient then registerLiteGradient(card.Toggle) end
+			if switchGradient then switchGradient.Transparency = NumberSequence.new(0) end
+		else
+			if switchGradient then switchGradient:Destroy() end
+			liteGradientTargets[card.Toggle] = nil
+		end
+		if card.StatusDot then
+			if enabled then
+				card.StatusDot.BackgroundColor3 = Color3.new(1, 1, 1)
+				if not card.StatusDot:FindFirstChildOfClass('UIGradient') then registerLiteGradient(card.StatusDot) end
+			else
+				card.StatusDot.BackgroundColor3 = color.Light(uipallet.Main, 0.22)
+				local dotGradient = card.StatusDot:FindFirstChildOfClass('UIGradient')
+				if dotGradient then dotGradient:Destroy() end
+				liteGradientTargets[card.StatusDot] = nil
+			end
+		end
 		card.NameLabel.TextColor3 = enabled and uipallet.Text or color.Dark(uipallet.Text, 0.10)
 		card.Favorite.Text = (module.LitePinned or module.Pinned) and '★' or '☆'
 		if card.Keybind then card.Keybind.Text = (#(module.Bind or {}) > 0 and table.concat(module.Bind, ' + ') or 'Set keybind') end
@@ -10309,7 +10301,7 @@ function mainapi:InitLiteUI()
 				local name = Instance.new('TextLabel')
 				name.Name = 'Name'
 				name.Size = UDim2.new(1, -250, 1, 0)
-				name.Position = UDim2.fromOffset(12, 0)
+				name.Position = UDim2.fromOffset(30, 0)
 				name.BackgroundTransparency = 1
 				name.Text = tostring(module.LiteDisplayName or module.Name or 'Unknown module')
 				name.TextColor3 = uipallet.Text
@@ -10318,19 +10310,35 @@ function mainapi:InitLiteUI()
 				name.TextXAlignment = Enum.TextXAlignment.Left
 				name.TextTruncate = Enum.TextTruncate.AtEnd
 				name.Parent = card
+				local statusDot = Instance.new('Frame')
+				statusDot.Name = 'StatusDot'
+				statusDot.Size = UDim2.fromOffset(9, 9)
+				statusDot.Position = UDim2.new(0, 12, 0.5, -4)
+				statusDot.BackgroundColor3 = color.Light(uipallet.Main, 0.22)
+				statusDot.BorderSizePixel = 0
+				statusDot.Parent = card
+				addCorner(statusDot, UDim.new(1, 0))
 				local toggle = Instance.new('TextButton')
 				toggle.Name = 'Toggle'
-				toggle.Size = UDim2.fromOffset(42, 25)
-				toggle.Position = UDim2.new(1, -52, 0, 16)
-				toggle.TextColor3 = Color3.new(1, 1, 1)
-				toggle.TextSize = 11
-				toggle.FontFace = uipallet.FontSemiBold
+				toggle.Size = UDim2.fromOffset(38, 20)
+				toggle.Position = UDim2.new(1, -48, 0.5, -10)
+				toggle.Text = ''
+				toggle.BackgroundColor3 = color.Light(uipallet.Main, 0.16)
+				toggle.BorderSizePixel = 0
 				toggle.Parent = card
-				addCorner(toggle, UDim.new(0, 4))
+				addCorner(toggle, UDim.new(1, 0))
+				local switchKnob = Instance.new('Frame')
+				switchKnob.Name = 'Knob'
+				switchKnob.Size = UDim2.fromOffset(14, 14)
+				switchKnob.Position = UDim2.fromOffset(3, 3)
+				switchKnob.BackgroundColor3 = Color3.fromRGB(225, 225, 225)
+				switchKnob.BorderSizePixel = 0
+				switchKnob.Parent = toggle
+				addCorner(switchKnob, UDim.new(1, 0))
 				local dots = Instance.new('TextButton')
 				dots.Name = 'Settings'
-				dots.Size = UDim2.fromOffset(38, 25)
-				dots.Position = UDim2.new(1, -102, 0, 16)
+				dots.Size = UDim2.fromOffset(26, 25)
+				dots.Position = UDim2.new(1, -78, 0, 16)
 				dots.BackgroundTransparency = 1
 				dots.Text = '•••'
 				dots.TextColor3 = color.Dark(uipallet.Text, 0.05)
@@ -10339,8 +10347,8 @@ function mainapi:InitLiteUI()
 				dots.Parent = card
 				local bindButton = Instance.new('TextButton')
 				bindButton.Name = 'Keybind'
-				bindButton.Size = UDim2.fromOffset(118, 26)
-				bindButton.Position = UDim2.new(1, -235, 0, 16)
+				bindButton.Size = UDim2.fromOffset(78, 26)
+				bindButton.Position = UDim2.new(1, -170, 0, 16)
 				bindButton.BackgroundColor3 = color.Light(uipallet.Main, 0.06)
 				bindButton.BorderSizePixel = 0
 				bindButton.Text = (#(module.Bind or {}) > 0 and table.concat(module.Bind, ' + ') or 'Set keybind')
@@ -10358,12 +10366,13 @@ function mainapi:InitLiteUI()
 				local star = Instance.new('TextButton')
 				star.Name = 'Favorite'
 				star.Size = UDim2.fromOffset(22, 24)
-				star.Position = UDim2.new(1, -79, 0, 7)
+				star.Position = UDim2.new(1, -194, 0, 7)
 				star.BackgroundTransparency = 1
 				star.TextColor3 = Color3.fromRGB(235, 190, 80)
 				star.TextSize = 16
 				star.Parent = card
-				local cardData = {Object = card, Module = module, NameLabel = name, Toggle = toggle, Favorite = star, Keybind = bindButton}
+				local cardData = {Object = card, Module = module, NameLabel = name, Toggle = toggle, Favorite = star, Keybind = bindButton, StatusDot = statusDot}
+				registerLiteGradient(toggle)
 				toggle.MouseButton1Click:Connect(function()
 					if module.SetEnabled then module:SetEnabled(not module.Enabled) else module:Toggle() end
 					setCardState(cardData, module)
@@ -10397,8 +10406,15 @@ function mainapi:InitLiteUI()
 		selected = name
 		heading.Text = name
 		for key, button in pairs(navButtons) do
-			button.BackgroundColor3 = key == name and color.Light(uipallet.Main, 0.12) or Color3.new(0, 0, 0)
+			button.BackgroundColor3 = key == name and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
 			button.BackgroundTransparency = key == name and 0 or 1
+			local gradient = button:FindFirstChildOfClass('UIGradient')
+			if key == name then
+				if not gradient then registerLiteGradient(button) end
+			else
+				if gradient then gradient:Destroy() end
+				liteGradientTargets[button] = nil
+			end
 		end
 		refresh()
 	end
@@ -10423,9 +10439,7 @@ function mainapi:InitLiteUI()
 	selectCategory('Combat')
 	task.spawn(function()
 		while root.Parent and mainapi.Loaded ~= nil do
-			if updateTextTool then pcall(updateTextTool) end
-			if updateTargetTool then pcall(updateTargetTool) end
-			for _, card in ipairs(cards) do
+				for _, card in ipairs(cards) do
 				if card.Object and card.Object.Parent and card.Module then pcall(setCardState, card, card.Module) end
 			end
 			task.wait(0.2)
