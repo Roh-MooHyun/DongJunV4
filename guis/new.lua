@@ -4195,6 +4195,7 @@ function mainapi:CreateGUI()
 
 	function categoryapi:CreateSettingsPane(categorysettings)
 		local optionapi = {}
+		categoryapi.SettingsPanes = categoryapi.SettingsPanes or {}
 
 		local button = Instance.new('TextButton')
 		button.Name = categorysettings.Name
@@ -4262,6 +4263,7 @@ function mainapi:CreateGUI()
 		settingswindowlist.SortOrder = Enum.SortOrder.LayoutOrder
 		settingswindowlist.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		settingswindowlist.Parent = settingschildren
+		categoryapi.SettingsPanes[categorysettings.Name] = {Button = button, Pane = settingspane, Children = settingschildren}
 
 		for i, v in components do
 			optionapi['Create'..i] = function(_, settings)
@@ -8500,24 +8502,6 @@ mainapi.LiteUIScaleSetting = guipane:CreateSlider({
 })
 
 guipane:CreateDropdown({
-	Name = 'Interface',
-	List = {'V4', 'Lite'},
-	Default = (tostring(shared.DongJunGuiMode or 'V4'):lower() == 'lite') and 'Lite' or 'V4',
-	Function = function(val, mouse)
-		if not mouse then return end
-		local mode = tostring(val):lower() == 'lite' and 'Lite' or 'V4'
-		if mainapi.SwitchGuiMode then
-			mainapi:SwitchGuiMode(mode)
-		else
-			mainapi.GuiOpen = clickgui and clickgui.Visible or mainapi.GuiOpen == true
-			mainapi:SetGuiMode(mode)
-			pcall(writefile, 'newvape/profiles/guimode.txt', mode)
-			shared.DongJunGuiMode = mode
-		end
-	end,
-	Tooltip = 'Switch between the classic V4 interface and the separate Lite interface without restarting the script.'
-})
-guipane:CreateDropdown({
 	Name = 'GUI Theme',
 	List = inputService.TouchEnabled and {'new', 'old'} or {'new', 'old', 'rise'},
 	Function = function(val, mouse)
@@ -9925,20 +9909,7 @@ function mainapi:InitLiteUI()
 	close.Parent = header
 	addCorner(close, UDim.new(0, 5))
 	close.MouseButton1Click:Connect(function() self.GuiOpen = false; root.Visible = false; if self.LiteOverlayLayer then self.LiteOverlayLayer.Visible = false end end)
-	local modeButton = Instance.new('TextButton')
-	modeButton.Size = UDim2.fromOffset(92, 30)
-	modeButton.Position = UDim2.new(1, -148, 0, 11)
-	modeButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
-	modeButton.Text = 'V4 UI'
-	modeButton.TextColor3 = uipallet.Text
-	modeButton.TextSize = 12
-	modeButton.FontFace = uipallet.Font
-	modeButton.Parent = header
-	addCorner(modeButton, UDim.new(0, 5))
-	registerLiteGradient(modeButton)
-	modeButton.MouseButton1Click:Connect(function()
-		if self.SwitchGuiMode then self:SwitchGuiMode('V4') else self:SetGuiMode('V4') end
-	end)
+	local modeButton = nil -- Lite-only build: legacy V4 mode switch is intentionally removed.
 	-- Stable Lite window dragging: use the actual pointer delta, not the old helper's stale origin.
 	local rootDragging, rootDragStart, rootStartPos = false, nil, nil
 	header.Active = true
@@ -9949,7 +9920,7 @@ function mainapi:InitLiteUI()
 				local pos, size = guiObject.AbsolutePosition, guiObject.AbsoluteSize
 				return pointer.X >= pos.X and pointer.X <= pos.X + size.X and pointer.Y >= pos.Y and pointer.Y <= pos.Y + size.Y
 			end
-			if inside(close) or inside(modeButton) or activeLiteDrag then return end
+			if inside(close) or activeLiteDrag then return end
 			for _, record in pairs(liteSettingsWindows) do
 				local win = record.window
 				if win and win.Parent and win.Visible then
@@ -10177,9 +10148,15 @@ function mainapi:InitLiteUI()
 	overlayButton.Position = UDim2.new(1, -86, 0, 11)
 	overlayButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
 	overlayButton.BorderSizePixel = 0
-	overlayButton.Text = '◉'
-	overlayButton.TextColor3 = uipallet.Text
-	overlayButton.TextSize = 15
+	overlayButton.Text = ''
+	local overlayIcon = Instance.new('ImageLabel')
+	overlayIcon.Size = UDim2.fromOffset(16, 16)
+	overlayIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	overlayIcon.Position = UDim2.fromScale(0.5, 0.5)
+	overlayIcon.BackgroundTransparency = 1
+	overlayIcon.Image = getcustomasset('newvape/assets/new/overlaysicon.png')
+	overlayIcon.ImageColor3 = uipallet.Text
+	overlayIcon.Parent = overlayButton
 	overlayButton.Parent = header
 	addCorner(overlayButton, UDim.new(0, 5))
 	local overlayPanel = Instance.new('Frame')
@@ -10255,6 +10232,131 @@ function mainapi:InitLiteUI()
 		local category = self.Categories and self.Categories.Profiles
 		if category and category.Object then category.Object.Visible = not category.Object.Visible end
 	end)
+	-- Rebuild the Settings popup as a Lite navigation panel while reusing the
+	-- actual legacy Vape option instances (not screenshots or placeholder rows).
+	local legacySettings = self.Categories and self.Categories.Main and self.Categories.Main.SettingsPanes or {}
+	local oldPrefsChildren = {}
+	for _, child in ipairs(litePrefs:GetChildren()) do
+		if child ~= prefsTitle and child ~= prefsClose then table.insert(oldPrefsChildren, child) end
+	end
+	for _, child in ipairs(oldPrefsChildren) do child:Destroy() end
+	litePrefs.Size = UDim2.fromOffset(470, 390)
+	litePrefs.Position = UDim2.new(0, 198, 1, -402)
+	local settingsNav = Instance.new('Frame')
+	settingsNav.Size = UDim2.new(0, 145, 1, -42)
+	settingsNav.Position = UDim2.fromOffset(0, 38)
+	settingsNav.BackgroundColor3 = color.Dark(uipallet.Main, 0.01)
+	settingsNav.BorderSizePixel = 0
+	settingsNav.ZIndex = 76
+	settingsNav.Parent = litePrefs
+	local settingsContent = Instance.new('ScrollingFrame')
+	settingsContent.Name = 'SettingsContent'
+	settingsContent.Size = UDim2.new(1, -155, 1, -48)
+	settingsContent.Position = UDim2.fromOffset(150, 42)
+	settingsContent.BackgroundTransparency = 1
+	settingsContent.BorderSizePixel = 0
+	settingsContent.ScrollBarThickness = 3
+	settingsContent.CanvasSize = UDim2.new()
+	settingsContent.ZIndex = 76
+	settingsContent.Parent = litePrefs
+	local settingsContentLayout = Instance.new('UIListLayout')
+	settingsContentLayout.Padding = UDim.new(0, 5)
+	settingsContentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	settingsContentLayout.Parent = settingsContent
+	local settingsParking = Instance.new('Frame')
+	settingsParking.Name = 'SettingsParking'
+	settingsParking.Size = UDim2.fromOffset(1, 1)
+	settingsParking.Visible = false
+	settingsParking.Parent = litePrefs
+	local activeLegacyFrame = nil
+	settingsContentLayout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
+		settingsContent.CanvasSize = UDim2.fromOffset(0, settingsContentLayout.AbsoluteContentSize.Y + 8)
+	end)
+	local settingsNames = {'General', 'Modules', 'GUI', 'Notifications'}
+	local activeSettingsName = nil
+	local function showLegacySettings(name)
+		activeSettingsName = name
+		for _, child in ipairs(settingsContent:GetChildren()) do
+			if child ~= settingsContentLayout then
+				if child:IsA('Frame') and child.Name == 'Children' then child.Visible = false; child.Parent = settingsParking else child:Destroy() end
+			end
+		end
+		local entry = legacySettings[name]
+		if entry and entry.Children then
+			local original = entry.Children
+			activeLegacyFrame = original
+			original.Parent = settingsContent
+			original.Visible = true
+			original.Position = UDim2.fromOffset(0, 0)
+			original.Size = UDim2.new(1, -4, 0, math.max(280, original.AbsoluteSize.Y))
+			original.BackgroundTransparency = 1
+			original.ZIndex = 77
+			for _, obj in ipairs(original:GetDescendants()) do
+				if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 77) end
+			end
+			settingsContent.CanvasSize = UDim2.fromOffset(0, math.max(300, original.AbsoluteSize.Y + 10))
+		else
+			local empty = Instance.new('TextLabel')
+			empty.Size = UDim2.new(1, -12, 0, 48)
+			empty.BackgroundTransparency = 1
+			empty.Text = 'No options available'
+			empty.TextColor3 = color.Dark(uipallet.Text, 0.25)
+			empty.TextSize = 11
+			empty.FontFace = uipallet.Font
+			empty.TextXAlignment = Enum.TextXAlignment.Left
+			empty.Parent = settingsContent
+		end
+	end
+	for index, name in ipairs(settingsNames) do
+		local nav = Instance.new('TextButton')
+		nav.Name = name .. 'SettingsTab'
+		nav.Size = UDim2.new(1, -10, 0, 32)
+		nav.Position = UDim2.fromOffset(5, 5 + (index - 1) * 36)
+		nav.BackgroundColor3 = color.Light(uipallet.Main, 0.035)
+		nav.BorderSizePixel = 0
+		nav.Text = name .. '   ›'
+		nav.TextColor3 = uipallet.Text
+		nav.TextSize = 11
+		nav.FontFace = uipallet.Font
+		nav.TextXAlignment = Enum.TextXAlignment.Left
+		nav.ZIndex = 77
+		nav.Parent = settingsNav
+		addCorner(nav, UDim.new(0, 4))
+		nav.MouseButton1Click:Connect(function() showLegacySettings(name) end)
+	end
+	-- Theme and GUI rebind controls are already native options in the legacy
+	-- Main settings pane; expose their category through the Lite navigation.
+	local function makeSpecialTab(name, text)
+		local nav = Instance.new('TextButton')
+		nav.Name = name .. 'SettingsTab'
+		nav.Size = UDim2.new(1, -10, 0, 32)
+		nav.Position = UDim2.fromOffset(5, 5 + (#settingsNames) * 36 + (name == 'GUI Theme' and 0 or 36))
+		nav.BackgroundColor3 = color.Light(uipallet.Main, 0.035)
+		nav.BorderSizePixel = 0
+		nav.Text = text .. '   ›'
+		nav.TextColor3 = uipallet.Text
+		nav.TextSize = 11
+		nav.FontFace = uipallet.Font
+		nav.TextXAlignment = Enum.TextXAlignment.Left
+		nav.ZIndex = 77
+		nav.Parent = settingsNav
+		addCorner(nav, UDim.new(0, 4))
+		nav.MouseButton1Click:Connect(function()
+			for _, child in ipairs(settingsContent:GetChildren()) do if child ~= settingsContentLayout then if child:IsA('Frame') and child.Name == 'Children' then child.Visible = false; child.Parent = settingsParking else child:Destroy() end end end
+			local msg = Instance.new('TextLabel')
+			msg.Size = UDim2.new(1, -12, 0, 48)
+			msg.BackgroundTransparency = 1
+			msg.Text = name == 'GUI Theme' and 'Use the GUI Theme color control below the navigation.' or 'Use the GUI Rebind control in the original settings options.'
+			msg.TextColor3 = color.Dark(uipallet.Text, 0.25)
+			msg.TextSize = 11
+			msg.FontFace = uipallet.Font
+			msg.TextXAlignment = Enum.TextXAlignment.Left
+			msg.Parent = settingsContent
+		end)
+	end
+	makeSpecialTab('GUI Theme', 'GUI Theme')
+	makeSpecialTab('Rebind GUI', 'Rebind GUI')
+	showLegacySettings('General')
 	liteSettingsButton.MouseButton1Click:Connect(function() litePrefs.Visible = not litePrefs.Visible end)
 	prefsClose.MouseButton1Click:Connect(function() litePrefs.Visible = false end)
 
@@ -10590,8 +10692,8 @@ function mainapi:InitLiteUI()
 end
 
 function mainapi:SetGuiMode(mode)
-	local normalized = tostring(mode or 'V4'):lower()
-	local lite = normalized == 'lite'
+	local normalized = 'lite'
+	local lite = true
 	-- Preserve the currently open state when changing interfaces from the GUI settings panel.
 	if self.GuiOpen == nil then
 		self.GuiOpen = clickgui and clickgui.Visible == true or false
@@ -10612,14 +10714,15 @@ function mainapi:SetGuiMode(mode)
 		end
 	end
 	if self.LiteOverlayLayer then self.LiteOverlayLayer.Visible = lite and (self.GuiOpen == true) or false end
-	for _, overlay in ipairs({self.TextGUIOverlay, self.TargetInfoOverlay}) do
-		if overlay and overlay.Object then
+	for _, overlay in pairs(self.Categories or {}) do
+		if overlay and overlay.Type == 'Overlay' and overlay.Object then
 			overlay.Object.Parent = (lite and self.LiteOverlayLayer) or scaledgui
 		end
 	end
 	if clickgui then clickgui.Visible = (not lite) and (self.GuiOpen == true) or false end
 	if self.LiteWindow then self.LiteWindow.Visible = lite and (self.GuiOpen == true) or false end
-	self.GuiMode = lite and 'Lite' or 'V4'
+	self.GuiMode = 'Lite'
+	shared.DongJunGuiMode = 'Lite'
 	return self.GuiMode
 end
 
