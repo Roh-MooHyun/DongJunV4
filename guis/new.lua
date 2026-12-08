@@ -9628,6 +9628,9 @@ function mainapi:InitLiteUI()
 		local record = liteSettingsWindows[module]
 		if not record then return end
 		if record.layoutConnection then record.layoutConnection:Disconnect() end
+		if record.descendantAddedConnection then record.descendantAddedConnection:Disconnect() end
+		if record.descendantRemovingConnection then record.descendantRemovingConnection:Disconnect() end
+		for _, connection in ipairs(record.visibilityConnections or {}) do pcall(function() connection:Disconnect() end) end
 		local children = module.Children
 		if children and children.Parent then
 			if record.originalParent and record.originalParent.Parent then children.Parent = record.originalParent end
@@ -9828,6 +9831,23 @@ function mainapi:InitLiteUI()
 			scroll.CanvasSize = UDim2.fromOffset(0, math.max(heightNow + 16, scroll.AbsoluteSize.Y))
 		end
 		if layout then record.layoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(updateCanvas) end
+		local function queueCanvasRefresh()
+			task.defer(function()
+				if scroll and scroll.Parent and children and children.Parent == scroll then updateCanvas(); task.defer(updateCanvas) end
+			end)
+		end
+		record.visibilityConnections = {}
+		local function watchVisibility(descendant)
+			if descendant:IsA('GuiObject') then
+				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('Visible'):Connect(queueCanvasRefresh))
+			end
+		end
+		record.descendantAddedConnection = children.DescendantAdded:Connect(function(descendant)
+			watchVisibility(descendant)
+			queueCanvasRefresh()
+		end)
+		record.descendantRemovingConnection = children.DescendantRemoving:Connect(queueCanvasRefresh)
+		for _, descendant in ipairs(children:GetDescendants()) do watchVisibility(descendant) end
 		updateCanvas()
 		-- Drag only from the title bar. Existing overlapping windows are allowed
 		-- at spawn, but a drag cannot increase overlap with another window.
@@ -10150,84 +10170,90 @@ function mainapi:InitLiteUI()
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then scaleDragging = false end
 	end)
 
-	-- Lite overlay controls call the original Vape overlay toggle APIs, so their
-	-- existing options and rendering logic remain authoritative.
-	local overlayHeader = Instance.new('TextLabel')
-	overlayHeader.Name = 'OverlayHeader'
-	overlayHeader.Size = UDim2.new(1, -24, 0, 22)
-	overlayHeader.Position = UDim2.fromOffset(12, 184)
-	overlayHeader.BackgroundTransparency = 1
-	overlayHeader.Text = 'OVERLAYS'
-	overlayHeader.TextColor3 = uipallet.Text
-	overlayHeader.TextSize = 11
-	overlayHeader.FontFace = uipallet.FontSemiBold
-	overlayHeader.TextXAlignment = Enum.TextXAlignment.Left
-	overlayHeader.ZIndex = 76
-	overlayHeader.Parent = litePrefs
-	local overlayRows = {}
+	-- Overlays are opened from a separate header icon, not from Settings.
+	local overlayButton = Instance.new('TextButton')
+	overlayButton.Name = 'OverlaysButton'
+	overlayButton.Size = UDim2.fromOffset(34, 30)
+	overlayButton.Position = UDim2.new(1, -86, 0, 11)
+	overlayButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	overlayButton.BorderSizePixel = 0
+	overlayButton.Text = '◉'
+	overlayButton.TextColor3 = uipallet.Text
+	overlayButton.TextSize = 15
+	overlayButton.Parent = header
+	addCorner(overlayButton, UDim.new(0, 5))
+	local overlayPanel = Instance.new('Frame')
+	overlayPanel.Name = 'LiteOverlays'
+	overlayPanel.Size = UDim2.fromOffset(220, 190)
+	overlayPanel.Position = UDim2.new(1, -230, 0, 48)
+	overlayPanel.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
+	overlayPanel.BorderSizePixel = 0
+	overlayPanel.Visible = false
+	overlayPanel.ZIndex = 95
+	overlayPanel.Parent = root
+	addCorner(overlayPanel, UDim.new(0, 6))
+	local overlayTitle = Instance.new('TextLabel')
+	overlayTitle.Size = UDim2.new(1, -42, 0, 30)
+	overlayTitle.Position = UDim2.fromOffset(12, 3)
+	overlayTitle.BackgroundTransparency = 1
+	overlayTitle.Text = 'Overlays'
+	overlayTitle.TextColor3 = uipallet.Text
+	overlayTitle.TextSize = 13
+	overlayTitle.FontFace = uipallet.FontSemiBold
+	overlayTitle.ZIndex = 96
+	overlayTitle.Parent = overlayPanel
+	local overlayClose = Instance.new('TextButton')
+	overlayClose.Size = UDim2.fromOffset(24, 24)
+	overlayClose.Position = UDim2.new(1, -30, 0, 5)
+	overlayClose.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
+	overlayClose.BorderSizePixel = 0
+	overlayClose.Text = '×'
+	overlayClose.TextColor3 = uipallet.Text
+	overlayClose.ZIndex = 96
+	overlayClose.Parent = overlayPanel
+	addCorner(overlayClose, UDim.new(0, 4))
 	local function addOverlayRow(label, overlay, y)
 		local row = Instance.new('TextButton')
-		row.Name = label:gsub('%s+', '') .. 'LiteToggle'
-		row.Size = UDim2.new(1, -24, 0, 30)
-		row.Position = UDim2.fromOffset(12, y)
+		row.Size = UDim2.new(1, -20, 0, 30)
+		row.Position = UDim2.fromOffset(10, y)
 		row.BackgroundColor3 = color.Light(uipallet.Main, 0.07)
 		row.BorderSizePixel = 0
-		row.AutoButtonColor = false
-		row.Text = label
+		row.Text = label .. '   ' .. (overlay and overlay.Button and (overlay.Button.Enabled and 'ON' or 'OFF') or 'N/A')
 		row.TextColor3 = uipallet.Text
 		row.TextSize = 11
 		row.FontFace = uipallet.Font
 		row.TextXAlignment = Enum.TextXAlignment.Left
-		row.ZIndex = 76
-		row.Parent = litePrefs
+		row.ZIndex = 96
+		row.Parent = overlayPanel
 		addCorner(row, UDim.new(0, 4))
-		local state = Instance.new('TextLabel')
-		state.Size = UDim2.fromOffset(62, 30)
-		state.Position = UDim2.new(1, -66, 0, 0)
-		state.BackgroundTransparency = 1
-		state.TextSize = 10
-		state.FontFace = uipallet.FontSemiBold
-		state.ZIndex = 77
-		state.Parent = row
-		local function update()
-			local available = overlay and overlay.Button and overlay.Button.Toggle
-			state.Text = not available and 'N/A' or (overlay.Button.Enabled and 'ON' or 'OFF')
-			state.TextColor3 = not available and color.Dark(uipallet.Text, 0.4) or (overlay.Button.Enabled and Color3.fromRGB(95, 210, 160) or color.Dark(uipallet.Text, 0.2))
-		end
 		row.MouseButton1Click:Connect(function()
 			if overlay and overlay.Button and overlay.Button.Toggle then
-				overlay.Button:Toggle()
-				update()
+				pcall(function() overlay.Button:Toggle() end)
+				row.Text = label .. '   ' .. (overlay.Button.Enabled and 'ON' or 'OFF')
 			end
 		end)
-		update()
-		table.insert(overlayRows, update)
 	end
-	addOverlayRow('Text GUI', self.TextGUIOverlay, 210)
-	addOverlayRow('Target Info', self.TargetInfoOverlay, 244)
-	-- These two controls are exposed only when the corresponding original
-	-- overlay is registered by the loaded build; no fake toggle is presented.
-	addOverlayRow('Radar', self.RadarOverlay, 278)
-	addOverlayRow('Session Info', self.SessionInfoOverlay, 312)
-	local saveProfileButton = Instance.new('TextButton')
-	saveProfileButton.Name = 'SaveProfile'
-	saveProfileButton.Size = UDim2.new(1, -24, 0, 28)
-	saveProfileButton.Position = UDim2.fromOffset(12, 350)
-	saveProfileButton.BackgroundColor3 = color.Light(uipallet.Main, 0.12)
-	saveProfileButton.BorderSizePixel = 0
-	saveProfileButton.Text = 'Save current profile'
-	saveProfileButton.TextColor3 = uipallet.Text
-	saveProfileButton.TextSize = 11
-	saveProfileButton.FontFace = uipallet.FontSemiBold
-	saveProfileButton.ZIndex = 76
-	saveProfileButton.Parent = litePrefs
-	addCorner(saveProfileButton, UDim.new(0, 4))
-	saveProfileButton.MouseButton1Click:Connect(function()
-		if self.Save then
-			local ok = pcall(function() self:Save() end)
-			if ok then saveProfileButton.Text = 'Profile saved' else saveProfileButton.Text = 'Save failed' end
-			task.delay(1.5, function() if saveProfileButton.Parent then saveProfileButton.Text = 'Save current profile' end end)
-		end
+	addOverlayRow('Text GUI', self.TextGUIOverlay, 40)
+	addOverlayRow('Target Info', self.TargetInfoOverlay, 74)
+	addOverlayRow('Radar', self.RadarOverlay, 108)
+	addOverlayRow('Session Info', self.SessionInfoOverlay, 142)
+	overlayButton.MouseButton1Click:Connect(function() overlayPanel.Visible = not overlayPanel.Visible end)
+	overlayClose.MouseButton1Click:Connect(function() overlayPanel.Visible = false end)
+	local profileButton = Instance.new('TextButton')
+	profileButton.Name = 'ProfilesButton'
+	profileButton.Size = UDim2.fromOffset(170, 28)
+	profileButton.Position = UDim2.new(0, 20, 1, -76)
+	profileButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
+	profileButton.BorderSizePixel = 0
+	profileButton.Text = 'Profiles  ›'
+	profileButton.TextColor3 = uipallet.Text
+	profileButton.TextSize = 11
+	profileButton.FontFace = uipallet.FontSemiBold
+	profileButton.Parent = root
+	addCorner(profileButton, UDim.new(0, 5))
+	profileButton.MouseButton1Click:Connect(function()
+		local category = self.Categories and self.Categories.Profiles
+		if category and category.Object then category.Object.Visible = not category.Object.Visible end
 	end)
 	liteSettingsButton.MouseButton1Click:Connect(function() litePrefs.Visible = not litePrefs.Visible end)
 	prefsClose.MouseButton1Click:Connect(function() litePrefs.Visible = false end)
