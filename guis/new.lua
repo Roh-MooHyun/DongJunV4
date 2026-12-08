@@ -9824,15 +9824,16 @@ function mainapi:InitLiteUI()
 		local function watchVisibility(descendant)
 			if descendant:IsA('GuiObject') then
 				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('Visible'):Connect(queueCanvasRefresh))
+				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('AbsoluteSize'):Connect(queueCanvasRefresh))
+			elseif descendant:IsA('UIListLayout') or descendant:IsA('UIGridLayout') then
+				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(queueCanvasRefresh))
 			end
 		end
-		record.descendantAddedConnection = children.DescendantAdded:Connect(function(descendant)
-			watchVisibility(descendant)
-			queueCanvasRefresh()
-		end)
+		record.descendantAddedConnection = children.DescendantAdded:Connect(function(descendant) watchVisibility(descendant); queueCanvasRefresh() end)
 		record.descendantRemovingConnection = children.DescendantRemoving:Connect(queueCanvasRefresh)
 		for _, descendant in ipairs(children:GetDescendants()) do watchVisibility(descendant) end
 		updateCanvas()
+		task.defer(queueCanvasRefresh)
 		-- Drag only from the title bar. Existing overlapping windows are allowed
 		-- at spawn, but a drag cannot increase overlap with another window.
 		local dragging, dragStart, startAbs = false, nil, nil
@@ -10228,6 +10229,14 @@ function mainapi:InitLiteUI()
 	profileButton.FontFace = uipallet.FontSemiBold
 	profileButton.Parent = root
 	addCorner(profileButton, UDim.new(0, 5))
+	local liteProfileCategory = self.Categories and self.Categories.Profiles
+	if liteProfileCategory and liteProfileCategory.Object then
+		liteProfileCategory.Object.Parent = root
+		liteProfileCategory.Object.Position = UDim2.new(0, 198, 1, -320)
+		liteProfileCategory.Object.ZIndex = 110
+		for _, obj in ipairs(liteProfileCategory.Object:GetDescendants()) do if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 111) end end
+		liteProfileCategory.Object.Visible = false
+	end
 	profileButton.MouseButton1Click:Connect(function()
 		local category = self.Categories and self.Categories.Profiles
 		if category and category.Object then category.Object.Visible = not category.Object.Visible end
@@ -10240,8 +10249,8 @@ function mainapi:InitLiteUI()
 		if child ~= prefsTitle and child ~= prefsClose then table.insert(oldPrefsChildren, child) end
 	end
 	for _, child in ipairs(oldPrefsChildren) do child:Destroy() end
-	litePrefs.Size = UDim2.fromOffset(470, 390)
-	litePrefs.Position = UDim2.new(0, 198, 1, -402)
+	litePrefs.Size = UDim2.new(0, 470, 1, 0)
+	litePrefs.Position = UDim2.new(0, -470, 0, 0)
 	local settingsNav = Instance.new('Frame')
 	settingsNav.Size = UDim2.new(0, 145, 1, -42)
 	settingsNav.Position = UDim2.fromOffset(0, 38)
@@ -10356,9 +10365,90 @@ function mainapi:InitLiteUI()
 	end
 	makeSpecialTab('GUI Theme', 'GUI Theme')
 	makeSpecialTab('Rebind GUI', 'Rebind GUI')
+	local function showSpecialPage(name)
+		for _, child in ipairs(settingsContent:GetChildren()) do if child ~= settingsContentLayout then child:Destroy() end end
+		local title = Instance.new('TextLabel')
+		title.Size = UDim2.new(1, -12, 0, 28); title.BackgroundTransparency = 1; title.Text = name
+		title.TextColor3 = uipallet.Text; title.TextSize = 13; title.FontFace = uipallet.FontSemiBold
+		title.TextXAlignment = Enum.TextXAlignment.Left; title.Parent = settingsContent
+		if name == 'GUI Theme' then
+			local guiColor = self.GUIColor
+			local function makeThemeSlider(labelText, y, initial, gradient)
+				local label = Instance.new('TextLabel'); label.Size = UDim2.new(1, -12, 0, 22); label.Position = UDim2.fromOffset(0, y); label.BackgroundTransparency = 1
+				label.Text = labelText; label.TextColor3 = uipallet.Text; label.TextSize = 11; label.FontFace = uipallet.Font; label.TextXAlignment = Enum.TextXAlignment.Left; label.Parent = settingsContent
+				local track = Instance.new('TextButton'); track.Size = UDim2.new(1, -18, 0, 8); track.Position = UDim2.fromOffset(2, y + 27); track.BackgroundColor3 = Color3.new(1,1,1); track.BorderSizePixel = 0; track.Text = ''; track.AutoButtonColor = false; track.Parent = settingsContent; addCorner(track, UDim.new(1,0))
+				if gradient then local g = Instance.new('UIGradient'); g.Color = gradient; g.Parent = track end
+				local knob = Instance.new('Frame'); knob.Size = UDim2.fromOffset(14,14); knob.AnchorPoint = Vector2.new(0.5,0.5); knob.Position = UDim2.new(initial,0,0.5,0); knob.BackgroundColor3 = uipallet.Text; knob.BorderSizePixel = 0; knob.Parent = track; addCorner(knob, UDim.new(1,0))
+				local dragging = false
+				local function apply(x)
+					local value = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1); knob.Position = UDim2.new(value,0,0.5,0)
+					if guiColor and guiColor.SetValue then
+						if labelText == 'Hue' then guiColor:SetValue(value, nil, nil, 4) elseif labelText == 'Saturation' then guiColor:SetValue(nil, value, nil, 4) else guiColor:SetValue(nil, nil, value, 4) end
+					end
+					if self.UpdateLiteTheme then self:UpdateLiteTheme() end
+				end
+				track.InputBegan:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true; apply(input.Position.X) end end)
+				inputService.InputChanged:Connect(function(input) if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then apply(input.Position.X) end end)
+				inputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end)
+			end
+			local rainbow = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.fromRGB(255,60,60)),ColorSequenceKeypoint.new(0.17,Color3.fromRGB(255,220,60)),ColorSequenceKeypoint.new(0.34,Color3.fromRGB(60,255,100)),ColorSequenceKeypoint.new(0.51,Color3.fromRGB(60,220,255)),ColorSequenceKeypoint.new(0.68,Color3.fromRGB(90,90,255)),ColorSequenceKeypoint.new(0.85,Color3.fromRGB(255,70,220)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,60,60))})
+			makeThemeSlider('Hue', 36, guiColor and guiColor.Hue or 0.46, rainbow)
+			makeThemeSlider('Saturation', 82, guiColor and guiColor.Sat or 0.96, ColorSequence.new(Color3.fromRGB(100,100,100), Color3.new(1,1,1)))
+			makeThemeSlider('Vibrance', 128, guiColor and guiColor.Value or 0.52, ColorSequence.new(Color3.new(0,0,0), Color3.new(1,1,1)))
+		else
+			local row = Instance.new('TextButton'); row.Size = UDim2.new(1, -12, 0, 40); row.BackgroundColor3 = color.Light(uipallet.Main, 0.06)
+			row.BorderSizePixel = 0; row.TextColor3 = uipallet.Text; row.TextSize = 12; row.FontFace = uipallet.Font; row.TextXAlignment = Enum.TextXAlignment.Left; row.Parent = settingsContent
+			addCorner(row, UDim.new(0, 5)); local waiting = false
+			local function refresh() row.Text = '   Rebind GUI                         ' .. (waiting and 'PRESS A KEY...' or table.concat(self.Keybind or {'RightShift'}, ' + '):upper()) end
+			refresh(); row.MouseButton1Click:Connect(function() waiting = true; refresh() end)
+			if self.LiteRebindConnection then self.LiteRebindConnection:Disconnect() end
+			self.LiteRebindConnection = inputService.InputBegan:Connect(function(input)
+				if not waiting or input.UserInputType ~= Enum.UserInputType.Keyboard or input.KeyCode == Enum.KeyCode.Unknown then return end
+				self.Keybind = {input.KeyCode.Name}
+				local bind = self.Categories and self.Categories.Main and self.Categories.Main.Options and self.Categories.Main.Options.Bind
+				if bind and bind.SetBind then pcall(function() bind:SetBind(self.Keybind) end) end
+				if self.Save then pcall(function() self:Save() end) end
+				waiting = false; refresh()
+			end)
+		end
+	end
+	local guiThemeTab = settingsNav:FindFirstChild('GUI ThemeSettingsTab')
+	local rebindGuiTab = settingsNav:FindFirstChild('Rebind GUISettingsTab')
+	if guiThemeTab then guiThemeTab.MouseButton1Click:Connect(function() showSpecialPage('GUI Theme') end) end
+	if rebindGuiTab then rebindGuiTab.MouseButton1Click:Connect(function() showSpecialPage('Rebind GUI') end) end
 	showLegacySettings('General')
-	liteSettingsButton.MouseButton1Click:Connect(function() litePrefs.Visible = not litePrefs.Visible end)
-	prefsClose.MouseButton1Click:Connect(function() litePrefs.Visible = false end)
+	local settingsDimmer = Instance.new('TextButton')
+	settingsDimmer.Name = 'SettingsDimmer'
+	settingsDimmer.Size = UDim2.fromScale(1, 1)
+	settingsDimmer.BackgroundColor3 = Color3.new(0, 0, 0)
+	settingsDimmer.BackgroundTransparency = 1
+	settingsDimmer.Text = ''
+	settingsDimmer.AutoButtonColor = false
+	settingsDimmer.Visible = false
+	settingsDimmer.ZIndex = 72
+	settingsDimmer.Parent = root
+	litePrefs.ZIndex = 75
+	for _, obj in ipairs(litePrefs:GetDescendants()) do if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 76) end end
+	local settingsOpen = false
+	local function closeSettingsDrawer()
+		if not settingsOpen then return end
+		settingsOpen = false
+		tween:Tween(litePrefs, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(0, -470, 0, 0)})
+		tween:Tween(settingsDimmer, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
+		task.delay(0.23, function() if not settingsOpen then litePrefs.Visible = false; settingsDimmer.Visible = false end end)
+	end
+	local function openSettingsDrawer()
+		if settingsOpen then return end
+		settingsOpen = true
+		settingsDimmer.Visible = true
+		litePrefs.Visible = true
+		litePrefs.Position = UDim2.new(0, -470, 0, 0)
+		tween:Tween(settingsDimmer, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0.48})
+		tween:Tween(litePrefs, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)})
+	end
+	settingsDimmer.MouseButton1Click:Connect(closeSettingsDrawer)
+	liteSettingsButton.MouseButton1Click:Connect(function() if settingsOpen then closeSettingsDrawer() else openSettingsDrawer() end end)
+	prefsClose.MouseButton1Click:Connect(closeSettingsDrawer)
 
 	-- Legacy Vape Tools panel removed; supported Lite controls are consolidated in Settings.
 
