@@ -9751,14 +9751,7 @@ function mainapi:InitLiteUI()
 		outline.Transparency = 0.55
 		outline.Thickness = 1
 		outline.Parent = window
-		local accentStrip = Instance.new('Frame')
-		accentStrip.Name = 'AccentStrip'
-		accentStrip.Size = UDim2.new(1, 0, 0, 3)
-		accentStrip.BackgroundColor3 = Color3.new(1, 1, 1)
-		accentStrip.BorderSizePixel = 0
-		accentStrip.ZIndex = liteSettingsZ + 2
-		accentStrip.Parent = window
-		registerLiteGradient(accentStrip)
+		-- No gradient strip on detached Lite module settings windows.
 		local header = Instance.new('Frame')
 		header.Size = UDim2.new(1, 0, 0, 42)
 		header.BackgroundTransparency = 1
@@ -9890,13 +9883,7 @@ function mainapi:InitLiteUI()
 	header.Size = UDim2.new(1, 0, 0, 54)
 	header.BackgroundTransparency = 1
 	header.Parent = root
-	local mainAccentStrip = Instance.new('Frame')
-	mainAccentStrip.Name = 'AccentStrip'
-	mainAccentStrip.Size = UDim2.new(1, 0, 0, 3)
-	mainAccentStrip.BackgroundColor3 = Color3.new(1, 1, 1)
-	mainAccentStrip.BorderSizePixel = 0
-	mainAccentStrip.Parent = header
-	registerLiteGradient(mainAccentStrip)
+	-- The Lite header intentionally has no gradient accent strip.
 	local brand = Instance.new('TextLabel')
 	brand.Size = UDim2.fromOffset(220, 32)
 	brand.Position = UDim2.fromOffset(20, 11)
@@ -10009,8 +9996,8 @@ function mainapi:InitLiteUI()
 	registerLiteGradient(liteSettingsButton)
 	local litePrefs = Instance.new('Frame')
 	litePrefs.Name = 'LitePreferences'
-	litePrefs.Size = UDim2.fromOffset(280, 220)
-	litePrefs.Position = UDim2.new(0, 198, 1, -150)
+	litePrefs.Size = UDim2.fromOffset(300, 390)
+	litePrefs.Position = UDim2.new(0, 198, 1, -402)
 	litePrefs.BackgroundColor3 = color.Dark(uipallet.Main, 0.015)
 	litePrefs.BorderSizePixel = 0
 	litePrefs.Visible = false
@@ -10162,6 +10149,86 @@ function mainapi:InitLiteUI()
 	inputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then scaleDragging = false end
 	end)
+
+	-- Lite overlay controls call the original Vape overlay toggle APIs, so their
+	-- existing options and rendering logic remain authoritative.
+	local overlayHeader = Instance.new('TextLabel')
+	overlayHeader.Name = 'OverlayHeader'
+	overlayHeader.Size = UDim2.new(1, -24, 0, 22)
+	overlayHeader.Position = UDim2.fromOffset(12, 184)
+	overlayHeader.BackgroundTransparency = 1
+	overlayHeader.Text = 'OVERLAYS'
+	overlayHeader.TextColor3 = uipallet.Text
+	overlayHeader.TextSize = 11
+	overlayHeader.FontFace = uipallet.FontSemiBold
+	overlayHeader.TextXAlignment = Enum.TextXAlignment.Left
+	overlayHeader.ZIndex = 76
+	overlayHeader.Parent = litePrefs
+	local overlayRows = {}
+	local function addOverlayRow(label, overlay, y)
+		local row = Instance.new('TextButton')
+		row.Name = label:gsub('%s+', '') .. 'LiteToggle'
+		row.Size = UDim2.new(1, -24, 0, 30)
+		row.Position = UDim2.fromOffset(12, y)
+		row.BackgroundColor3 = color.Light(uipallet.Main, 0.07)
+		row.BorderSizePixel = 0
+		row.AutoButtonColor = false
+		row.Text = label
+		row.TextColor3 = uipallet.Text
+		row.TextSize = 11
+		row.FontFace = uipallet.Font
+		row.TextXAlignment = Enum.TextXAlignment.Left
+		row.ZIndex = 76
+		row.Parent = litePrefs
+		addCorner(row, UDim.new(0, 4))
+		local state = Instance.new('TextLabel')
+		state.Size = UDim2.fromOffset(62, 30)
+		state.Position = UDim2.new(1, -66, 0, 0)
+		state.BackgroundTransparency = 1
+		state.TextSize = 10
+		state.FontFace = uipallet.FontSemiBold
+		state.ZIndex = 77
+		state.Parent = row
+		local function update()
+			local available = overlay and overlay.Button and overlay.Button.Toggle
+			state.Text = not available and 'N/A' or (overlay.Button.Enabled and 'ON' or 'OFF')
+			state.TextColor3 = not available and color.Dark(uipallet.Text, 0.4) or (overlay.Button.Enabled and Color3.fromRGB(95, 210, 160) or color.Dark(uipallet.Text, 0.2))
+		end
+		row.MouseButton1Click:Connect(function()
+			if overlay and overlay.Button and overlay.Button.Toggle then
+				overlay.Button:Toggle()
+				update()
+			end
+		end)
+		update()
+		table.insert(overlayRows, update)
+	end
+	addOverlayRow('Text GUI', self.TextGUIOverlay, 210)
+	addOverlayRow('Target Info', self.TargetInfoOverlay, 244)
+	-- These two controls are exposed only when the corresponding original
+	-- overlay is registered by the loaded build; no fake toggle is presented.
+	addOverlayRow('Radar', self.RadarOverlay, 278)
+	addOverlayRow('Session Info', self.SessionInfoOverlay, 312)
+	local saveProfileButton = Instance.new('TextButton')
+	saveProfileButton.Name = 'SaveProfile'
+	saveProfileButton.Size = UDim2.new(1, -24, 0, 28)
+	saveProfileButton.Position = UDim2.fromOffset(12, 350)
+	saveProfileButton.BackgroundColor3 = color.Light(uipallet.Main, 0.12)
+	saveProfileButton.BorderSizePixel = 0
+	saveProfileButton.Text = 'Save current profile'
+	saveProfileButton.TextColor3 = uipallet.Text
+	saveProfileButton.TextSize = 11
+	saveProfileButton.FontFace = uipallet.FontSemiBold
+	saveProfileButton.ZIndex = 76
+	saveProfileButton.Parent = litePrefs
+	addCorner(saveProfileButton, UDim.new(0, 4))
+	saveProfileButton.MouseButton1Click:Connect(function()
+		if self.Save then
+			local ok = pcall(function() self:Save() end)
+			if ok then saveProfileButton.Text = 'Profile saved' else saveProfileButton.Text = 'Save failed' end
+			task.delay(1.5, function() if saveProfileButton.Parent then saveProfileButton.Text = 'Save current profile' end end)
+		end
+	end)
 	liteSettingsButton.MouseButton1Click:Connect(function() litePrefs.Visible = not litePrefs.Visible end)
 	prefsClose.MouseButton1Click:Connect(function() litePrefs.Visible = false end)
 
@@ -10176,11 +10243,12 @@ function mainapi:InitLiteUI()
 	-- Search Modules lives at the top of the Lite sidebar, with the original Vape search icon.
 	local searchHolder = Instance.new('Frame')
 	searchHolder.Name = 'SearchModules'
-	searchHolder.Size = UDim2.new(1, 0, 0, 36)
-	searchHolder.LayoutOrder = 0
+	searchHolder.Size = UDim2.fromOffset(280, 34)
+	searchHolder.AnchorPoint = Vector2.new(0.5, 0)
+	searchHolder.Position = UDim2.new(0.5, 0, 0, 0)	
 	searchHolder.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
 	searchHolder.BorderSizePixel = 0
-	searchHolder.Parent = sidebar
+	searchHolder.Parent = content
 	addCorner(searchHolder, UDim.new(0, 5))
 	local searchIcon = Instance.new('ImageLabel')
 	searchIcon.Name = 'SearchIcon'
@@ -10208,7 +10276,7 @@ function mainapi:InitLiteUI()
 	local heading = Instance.new('TextLabel')
 	heading.Name = 'CategoryTitle'
 	heading.Size = UDim2.new(1, 0, 0, 30)
-	heading.Position = UDim2.fromOffset(0, 43)
+	heading.Position = UDim2.fromOffset(0, 42)
 	heading.BackgroundTransparency = 1
 	heading.Text = 'Combat'
 	heading.TextColor3 = uipallet.Text
@@ -10313,7 +10381,7 @@ function mainapi:InitLiteUI()
 		for _, module in ipairs(getModules()) do
 			local category = moduleCategory(module)
 			local favorite = module.LitePinned or module.Pinned
-			local categoryMatch = selected == 'Favorites' and favorite or selected == category
+			local categoryMatch = query ~= '' or (selected == 'Favorites' and favorite or selected == category)
 			local searchMatch = query == '' or tostring(module.Name):lower():find(query, 1, true)
 			if categoryMatch and searchMatch then
 				index += 1
