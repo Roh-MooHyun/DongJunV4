@@ -6189,14 +6189,56 @@ run(function()
         return 1
     end
 
-    -- HitregAdjuster is exposed in Combat and feeds the existing sword timing
-    -- calculation used by Killaura. The original CatVape module depends on
-    -- private SwordSwing/SyncEvents APIs that are not present in this project.
+    -- BedWars HitregAdjuster. The Killaura loop uses getAttackDelay below;
+    -- ordinary BedWars sword swings are adjusted through ClientSyncEvents.SwordSwing.
     local HitregAdjuster
     local HitregSlider
+    local function getHitregSpacing(speed, hits)
+        speed = tonumber(speed) or 0.3
+        hits = math.clamp(math.floor(tonumber(hits) or 35), 1, 36)
+        local spacing = SwordTiming.Calculate(speed, 'Dynamic', 49.55, 0, hits)
+        return quantize240(spacing * furyMultiplier())
+    end
+
     HitregAdjuster = vape.Categories.Combat:CreateModule({
         Name = 'HitregAdjuster',
-        Tooltip = 'Adjusts Killaura hit spacing using the selected hit count.'
+        Tooltip = 'Adjusts BedWars sword swing timing and Killaura hit spacing.',
+        Function = function(enabled)
+            if not enabled then return end
+
+            local syncEvents = bedwars.ClientSyncEvents
+            local swordSwing = syncEvents and syncEvents.SwordSwing
+            if not swordSwing then
+                task.defer(function()
+                    if HitregAdjuster and HitregAdjuster.Enabled then
+                        HitregAdjuster:Toggle()
+                    end
+                end)
+                return
+            end
+
+            -- Priority 400 runs after the game's normal attack-speed setup,
+            -- while retaining the event's other fields and cancellation state.
+            local ok, connection = pcall(function()
+                return swordSwing:setPriority(400):connect(function(event)
+                    if not HitregAdjuster or not HitregAdjuster.Enabled or type(event) ~= 'table' then
+                        return
+                    end
+                    local speed = tonumber(event.attackSpeed)
+                    if not speed or speed <= 0 then return end
+                    event.attackSpeed = getHitregSpacing(speed, HitregSlider.Value)
+                end)
+            end)
+            if ok and connection then
+                HitregAdjuster:Clean(connection)
+            else
+                task.defer(function()
+                    if HitregAdjuster and HitregAdjuster.Enabled then
+                        HitregAdjuster:Toggle()
+                    end
+                end)
+            end
+        end
     })
     HitregSlider = HitregAdjuster:CreateSlider({
         Name = 'Hitreg',
@@ -6206,14 +6248,13 @@ run(function()
         Suffix = function(value)
             return value == 1 and 'hit / 10s' or 'hits / 10s'
         end,
-        Tooltip = '35 is the default timing. Lower values space Killaura hits farther apart.'
+        Tooltip = 'Sets the BedWars sword timing target from 1 to 36 hits per 10 seconds.'
     })
 
     local function getAttackDelay(meta)
-        local Speed = meta.sword and meta.sword.attackSpeed or 0.3
+        local speed = meta.sword and meta.sword.attackSpeed or 0.3
         local hits = HitregAdjuster.Enabled and HitregSlider.Value or 35
-        local Spacing = SwordTiming.Calculate(Speed, 'Dynamic', 49.55, 0, hits)
-        return quantize240(Spacing * furyMultiplier())
+        return getHitregSpacing(speed, hits)
     end
 
     local function markAttackResult(success)
