@@ -6189,9 +6189,30 @@ run(function()
         return 1
     end
 
+    -- HitregAdjuster is exposed in Combat and feeds the existing sword timing
+    -- calculation used by Killaura. The original CatVape module depends on
+    -- private SwordSwing/SyncEvents APIs that are not present in this project.
+    local HitregAdjuster
+    local HitregSlider
+    HitregAdjuster = vape.Categories.Combat:CreateModule({
+        Name = 'HitregAdjuster',
+        Tooltip = 'Adjusts Killaura hit spacing using the selected hit count.'
+    })
+    HitregSlider = HitregAdjuster:CreateSlider({
+        Name = 'Hitreg',
+        Min = 1,
+        Max = 36,
+        Default = 35,
+        Suffix = function(value)
+            return value == 1 and 'hit / 10s' or 'hits / 10s'
+        end,
+        Tooltip = '35 is the default timing. Lower values space Killaura hits farther apart.'
+    })
+
     local function getAttackDelay(meta)
         local Speed = meta.sword and meta.sword.attackSpeed or 0.3
-        local Spacing = SwordTiming.Calculate(Speed, 'Dynamic', 49.55, 0, 35)
+        local hits = HitregAdjuster.Enabled and HitregSlider.Value or 35
+        local Spacing = SwordTiming.Calculate(Speed, 'Dynamic', 49.55, 0, hits)
         return quantize240(Spacing * furyMultiplier())
     end
 
