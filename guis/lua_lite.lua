@@ -9738,7 +9738,7 @@ function mainapi:InitLiteUI()
 			return existing.window
 		end
 		local children = module.Children
-		local width, height = 235, math.max(360, math.min(520, root.AbsoluteSize.Y - 16))
+		local width, height = 218, math.max(300, math.min(430, root.AbsoluteSize.Y - 24))
 		-- New windows intentionally start in the same nearby area. The user can
 		-- spread them out by dragging; drag collision handling prevents stacking.
 		local factor = math.clamp(self.LiteUIScaleValue or 0.95, 0.7, 1.3)
@@ -9846,34 +9846,30 @@ function mainapi:InitLiteUI()
 		local canvasRefreshQueued = false
 		local function updateCanvas()
 			if not scroll.Parent or children.Parent ~= scroll then return end
-			-- Dropdowns and conditional settings change their Size/Visible state
-			-- over a frame. Read the layout only after Roblox has recalculated it.
 			local heightNow = layout and layout.AbsoluteContentSize.Y or 0
-			if heightNow <= 0 then
-				for _, child in ipairs(children:GetChildren()) do
-					if child:IsA('GuiObject') and child.Visible then
-						heightNow = math.max(heightNow, child.Position.Y.Offset + child.AbsoluteSize.Y)
-					end
+			-- Some Vape dropdowns animate a nested holder without changing the
+			-- outer UIListLayout immediately. Measure the real visible bounds too.
+			for _, child in ipairs(children:GetChildren()) do
+				if child:IsA('GuiObject') and child.Visible and child ~= layout then
+					local bottom = child.Position.Y.Offset + child.AbsoluteSize.Y
+					if child.Size.Y.Scale ~= 0 then bottom = child.Position.Y.Offset + child.AbsoluteSize.Y end
+					heightNow = math.max(heightNow, bottom)
 				end
 			end
-			local contentHeight = math.max(heightNow + 8, 48)
+			local contentHeight = math.max(heightNow + 10, 52)
 			children.Size = UDim2.new(1, 0, 0, contentHeight)
-			scroll.CanvasSize = UDim2.fromOffset(0, math.max(contentHeight + 8, scroll.AbsoluteSize.Y))
+			scroll.CanvasSize = UDim2.fromOffset(0, math.max(contentHeight + 10, scroll.AbsoluteSize.Y))
 		end
 		local function queueCanvasRefresh()
 			if canvasRefreshQueued then return end
 			canvasRefreshQueued = true
-			task.defer(function()
-				-- Two layout passes prevent the initial blank gap after a settings
-				-- window is first opened; moving the window previously forced this.
-				runService.Heartbeat:Wait()
-				runService.Heartbeat:Wait()
-				canvasRefreshQueued = false
-				if scroll and scroll.Parent and children and children.Parent == scroll then
-					updateCanvas()
-					runService.Heartbeat:Wait()
-					updateCanvas()
+			task.spawn(function()
+				-- Wait for dropdown tweens, nested list layouts and absolute sizes.
+				for _, delayTime in ipairs({0, 0.04, 0.12, 0.24}) do
+					if delayTime > 0 then task.wait(delayTime) else runService.Heartbeat:Wait() end
+					if scroll and scroll.Parent and children and children.Parent == scroll then updateCanvas() end
 				end
+				canvasRefreshQueued = false
 			end)
 		end
 		if layout then record.layoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(queueCanvasRefresh) end
@@ -10298,69 +10294,184 @@ function mainapi:InitLiteUI()
 	profileButton.FontFace = uipallet.FontSemiBold
 	profileButton.Parent = root
 	addCorner(profileButton, UDim.new(0, 5))
-	local liteProfileCategory = self.Categories and self.Categories.Profiles
-	local profileDragConnection, profileDragChanged, profileDragEnded
-	if liteProfileCategory and liteProfileCategory.Object then
-		local profileWindow = liteProfileCategory.Object
-		profileWindow.Parent = root
-		profileWindow.AnchorPoint = Vector2.new(0, 1)
-		profileWindow.Position = UDim2.new(0, 198, 1, -112)
-		profileWindow.Size = UDim2.fromOffset(270, 300)
-		profileWindow.ZIndex = 110
-		profileWindow.ClipsDescendants = true
-		for _, obj in ipairs(profileWindow:GetDescendants()) do
-			if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 111) end
-			if obj:IsA('TextButton') and obj.Name ~= 'AddButton' then
-				if obj.Size.X.Offset == 200 then obj.Size = UDim2.new(1, -16, 0, obj.Size.Y.Offset) end
-			end
-		end
-		-- The legacy drag helper divides by the global Vape scale. This window
-		-- lives under Lite's separate UIScale, so use the Lite scale here.
-		if draggableids[profileWindow] then draggableids[profileWindow]:Disconnect(); draggableids[profileWindow] = nil end
-		profileWindow.InputBegan:Connect(function(input)
-			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-			if input.Position.Y - profileWindow.AbsolutePosition.Y > 42 then return end
-			local liteScale = (self.LiteUIScale and self.LiteUIScale.Scale) or 1
-			local start = input.Position
-			local startPos = profileWindow.Position
-			if profileDragChanged then profileDragChanged:Disconnect() end
-			if profileDragEnded then profileDragEnded:Disconnect() end
-			profileDragChanged = inputService.InputChanged:Connect(function(move)
-				if move.UserInputType ~= (input.UserInputType == Enum.UserInputType.MouseButton1 and Enum.UserInputType.MouseMovement or Enum.UserInputType.Touch) then return end
-				local delta = (move.Position - start) / math.max(liteScale, 0.01)
-				profileWindow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-			end)
-			profileDragEnded = input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					if profileDragChanged then profileDragChanged:Disconnect(); profileDragChanged = nil end
-					if profileDragEnded then profileDragEnded:Disconnect(); profileDragEnded = nil end
-				end
-			end)
-		end)
-		profileWindow.Visible = false
-	end
-	profileButton.MouseButton1Click:Connect(function()
-		local category = self.Categories and self.Categories.Profiles
-		if category and category.Object then
-			local opening = not category.Object.Visible
-			category.Object.Visible = opening
-			if opening then
-				-- Rebuild from the live profile table so profiles saved during this session appear.
-				pcall(function() category:ChangeValue() end)
-				if not category.Expanded then category:Expand() end
-				local childList = category.Object:FindFirstChild('Children')
-				if childList then childList.Visible = true end
-				task.defer(function()
-					if not category.Object or not category.Object.Parent or not category.Object.Visible then return end
-					local currentChildren = category.Object:FindFirstChild('Children')
-					local layout = currentChildren and currentChildren:FindFirstChildOfClass('UIListLayout')
-					local contentHeight = layout and layout.AbsoluteContentSize.Y or 0
-					if currentChildren then currentChildren.CanvasSize = UDim2.fromOffset(0, contentHeight + 16) end
-					category.Object.Size = UDim2.fromOffset(270, math.clamp(58 + contentHeight, 150, 360))
-				end)
-			end
-		end
+	local profilePanel = Instance.new('Frame')
+	profilePanel.Name = 'LiteProfilesPanel'
+	profilePanel.Size = UDim2.fromOffset(250, 286)
+	profilePanel.Position = UDim2.new(0, 18, 1, -365)
+	profilePanel.BackgroundColor3 = color.Dark(uipallet.Main, 0.01)
+	profilePanel.BorderSizePixel = 0
+	profilePanel.Visible = false
+	profilePanel.ZIndex = 112
+	profilePanel.Parent = root
+	profilePanel.ClipsDescendants = true
+	addCorner(profilePanel, UDim.new(0, 7))
+	local profilePanelStroke = Instance.new('UIStroke')
+	profilePanelStroke.Color = color.Light(uipallet.Main, 0.16)
+	profilePanelStroke.Transparency = 0.5
+	profilePanelStroke.Parent = profilePanel
+	local profileHeader = Instance.new('TextLabel')
+	profileHeader.Size = UDim2.new(1, -44, 0, 34)
+	profileHeader.Position = UDim2.fromOffset(12, 0)
+	profileHeader.BackgroundTransparency = 1
+	profileHeader.Text = 'Profiles'
+	profileHeader.TextColor3 = uipallet.Text
+	profileHeader.TextSize = 13
+	profileHeader.FontFace = uipallet.FontSemiBold
+	profileHeader.TextXAlignment = Enum.TextXAlignment.Left
+	profileHeader.ZIndex = 113
+	profileHeader.Parent = profilePanel
+	local profileClose = Instance.new('TextButton')
+	profileClose.Size = UDim2.fromOffset(24, 24)
+	profileClose.Position = UDim2.new(1, -30, 0, 5)
+	profileClose.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
+	profileClose.BorderSizePixel = 0
+	profileClose.Text = '×'
+	profileClose.TextColor3 = uipallet.Text
+	profileClose.TextSize = 17
+	profileClose.ZIndex = 114
+	profileClose.Parent = profilePanel
+	addCorner(profileClose, UDim.new(0, 4))
+	local profileInput = Instance.new('TextBox')
+	profileInput.Size = UDim2.new(1, -64, 0, 30)
+	profileInput.Position = UDim2.fromOffset(10, 40)
+	profileInput.BackgroundColor3 = color.Light(uipallet.Main, 0.07)
+	profileInput.BorderSizePixel = 0
+	profileInput.PlaceholderText = 'Profile name'
+	profileInput.Text = ''
+	profileInput.TextColor3 = uipallet.Text
+	profileInput.PlaceholderColor3 = color.Dark(uipallet.Text, 0.35)
+	profileInput.TextSize = 11
+	profileInput.FontFace = uipallet.Font
+	profileInput.ClearTextOnFocus = false
+	profileInput.ZIndex = 113
+	profileInput.Parent = profilePanel
+	addCorner(profileInput, UDim.new(0, 4))
+	local profileAdd = Instance.new('TextButton')
+	profileAdd.Size = UDim2.fromOffset(34, 30)
+	profileAdd.Position = UDim2.new(1, -44, 0, 40)
+	profileAdd.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
+	profileAdd.BorderSizePixel = 0
+	profileAdd.Text = 'Save'
+	profileAdd.TextColor3 = uipallet.Text
+	profileAdd.TextSize = 10
+	profileAdd.FontFace = uipallet.FontSemiBold
+	profileAdd.ZIndex = 113
+	profileAdd.Parent = profilePanel
+	addCorner(profileAdd, UDim.new(0, 4))
+	local profileList = Instance.new('ScrollingFrame')
+	profileList.Name = 'ProfileList'
+	profileList.Size = UDim2.new(1, -16, 1, -82)
+	profileList.Position = UDim2.fromOffset(8, 78)
+	profileList.BackgroundTransparency = 1
+	profileList.BorderSizePixel = 0
+	profileList.ScrollBarThickness = 3
+	profileList.CanvasSize = UDim2.new()
+	profileList.ZIndex = 113
+	profileList.Parent = profilePanel
+	local profileLayout = Instance.new('UIListLayout')
+	profileLayout.Padding = UDim.new(0, 5)
+	profileLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	profileLayout.Parent = profileList
+	profileLayout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
+		profileList.CanvasSize = UDim2.fromOffset(0, profileLayout.AbsoluteContentSize.Y + 6)
 	end)
+	local function updateProfileLabel()
+		if self.ProfileLabel then
+			local displayName = tostring(self.Profile or 'default')
+			self.ProfileLabel.Text = #displayName > 10 and displayName:sub(1, 10) .. '...' or displayName
+		end
+	end
+	local function refreshLiteProfiles()
+		for _, child in ipairs(profileList:GetChildren()) do
+			if child:IsA('Frame') then child:Destroy() end
+		end
+		local profiles = self.Profiles or {{Name = 'default', Bind = {}}}
+		local foundDefault = false
+		for _, profile in ipairs(profiles) do if profile.Name == 'default' then foundDefault = true end end
+		if not foundDefault then table.insert(profiles, 1, {Name = 'default', Bind = {}}); self.Profiles = profiles end
+		table.sort(profiles, function(a, b) if a.Name == 'default' then return true elseif b.Name == 'default' then return false end return tostring(a.Name):lower() < tostring(b.Name):lower() end)
+		for index, profile in ipairs(profiles) do
+			local row = Instance.new('Frame')
+			row.Name = 'Profile_' .. tostring(profile.Name)
+			row.Size = UDim2.new(1, -2, 0, 34)
+			row.LayoutOrder = index
+			row.BackgroundColor3 = profile.Name == self.Profile and color.Light(uipallet.Main, 0.12) or color.Light(uipallet.Main, 0.045)
+			row.BorderSizePixel = 0
+			row.ZIndex = 114
+			row.Parent = profileList
+			addCorner(row, UDim.new(0, 4))
+			local loadButton = Instance.new('TextButton')
+			loadButton.Size = UDim2.new(1, -58, 1, 0)
+			loadButton.Position = UDim2.fromOffset(8, 0)
+			loadButton.BackgroundTransparency = 1
+			loadButton.Text = tostring(profile.Name) .. (profile.Name == self.Profile and '  •' or '')
+			loadButton.TextColor3 = uipallet.Text
+			loadButton.TextSize = 11
+			loadButton.FontFace = uipallet.Font
+			loadButton.TextXAlignment = Enum.TextXAlignment.Left
+			loadButton.ZIndex = 115
+			loadButton.Parent = row
+			loadButton.MouseButton1Click:Connect(function()
+				if profile.Name ~= self.Profile then
+					pcall(function() self:Save() end)
+					self.Profile = profile.Name
+					pcall(function() self:Load(true, profile.Name) end)
+					pcall(function() self:Save() end)
+				end
+				updateProfileLabel()
+				refreshLiteProfiles()
+			end)
+			local deleteButton = Instance.new('TextButton')
+			deleteButton.Size = UDim2.fromOffset(24, 26)
+			deleteButton.Position = UDim2.new(1, -29, 0, 4)
+			deleteButton.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
+			deleteButton.BorderSizePixel = 0
+			deleteButton.Text = '×'
+			deleteButton.TextColor3 = color.Dark(uipallet.Text, 0.05)
+			deleteButton.TextSize = 14
+			deleteButton.ZIndex = 115
+			deleteButton.Parent = row
+			addCorner(deleteButton, UDim.new(0, 4))
+			deleteButton.MouseButton1Click:Connect(function()
+				if profile.Name == 'default' then return end
+				if profile.Name == self.Profile then
+					self.Profile = 'default'
+					pcall(function() self:Load(true, 'default') end)
+				end
+				for i = #self.Profiles, 1, -1 do if self.Profiles[i].Name == profile.Name then table.remove(self.Profiles, i) end end
+				if isfile('newvape/profiles/' .. profile.Name .. self.Place .. '.txt') and delfile then pcall(function() delfile('newvape/profiles/' .. profile.Name .. self.Place .. '.txt') end) end
+				pcall(function() self:Save() end)
+				updateProfileLabel()
+				refreshLiteProfiles()
+			end)
+		end
+		profileList.CanvasPosition = Vector2.new(0, 0)
+	end
+	local function saveLiteProfile()
+		local name = profileInput.Text:gsub('^%s+', ''):gsub('%s+$', '')
+		if name == '' then return end
+		if name == 'default' then self.Profile = 'default'; self:Save(); updateProfileLabel(); refreshLiteProfiles(); profileInput.Text = ''; return end
+		if name:find('[/\\]') or name:find('%.%.') then return end
+		local exists = false
+		for _, profile in ipairs(self.Profiles or {}) do if profile.Name == name then exists = true break end end
+		if not exists then table.insert(self.Profiles, {Name = name, Bind = {}}) end
+		self.Profile = name
+		local ok = pcall(function() self:Save() end)
+		if ok then
+			updateProfileLabel()
+			refreshLiteProfiles()
+			profileInput.Text = ''
+		end
+	end
+	profileAdd.MouseButton1Click:Connect(saveLiteProfile)
+	profileInput.FocusLost:Connect(function(enter) if enter then saveLiteProfile() end end)
+	profileClose.MouseButton1Click:Connect(function() profilePanel.Visible = false end)
+	profileButton.MouseButton1Click:Connect(function()
+		profilePanel.Visible = not profilePanel.Visible
+		if profilePanel.Visible then refreshLiteProfiles() end
+	end)
+	refreshLiteProfiles()
+
 	-- Rebuild the Settings popup as a Lite navigation panel while reusing the
 	-- actual legacy Vape option instances (not screenshots or placeholder rows).
 	local legacySettings = self.Categories and self.Categories.Main and self.Categories.Main.SettingsPanes or {}
@@ -10369,8 +10480,8 @@ function mainapi:InitLiteUI()
 		if child ~= prefsTitle and child ~= prefsClose then table.insert(oldPrefsChildren, child) end
 	end
 	for _, child in ipairs(oldPrefsChildren) do child:Destroy() end
-	litePrefs.Size = UDim2.fromOffset(520, 390)
-	litePrefs.Position = UDim2.new(0, -530, 0.5, -195)
+	litePrefs.Size = UDim2.fromOffset(480, 350)
+	litePrefs.Position = UDim2.new(0, -490, 0.5, -175)
 	litePrefs.AnchorPoint = Vector2.new(0, 0)
 	local settingsNav = Instance.new('ScrollingFrame')
 	settingsNav.Size = UDim2.new(0, 132, 1, -48)
@@ -10578,7 +10689,7 @@ function mainapi:InitLiteUI()
 	local function closeSettingsDrawer()
 		if not settingsOpen then return end
 		settingsOpen = false
-		tween:Tween(litePrefs, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(0, -530, 0.5, -195)})
+		tween:Tween(litePrefs, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(0, -490, 0.5, -175)})
 		tween:Tween(settingsDimmer, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
 		task.delay(0.23, function() if not settingsOpen then litePrefs.Visible = false; settingsDimmer.Visible = false end end)
 	end
@@ -10587,9 +10698,9 @@ function mainapi:InitLiteUI()
 		settingsOpen = true
 		settingsDimmer.Visible = true
 		litePrefs.Visible = true
-		litePrefs.Position = UDim2.new(0, -530, 0.5, -195)
+		litePrefs.Position = UDim2.new(0, -490, 0.5, -175)
 		tween:Tween(settingsDimmer, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0.48})
-		tween:Tween(litePrefs, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0.5, -195)})
+		tween:Tween(litePrefs, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0.5, -175)})
 	end
 	settingsDimmer.MouseButton1Click:Connect(closeSettingsDrawer)
 	liteSettingsButton.MouseButton1Click:Connect(function() if settingsOpen then closeSettingsDrawer() else openSettingsDrawer() end end)
@@ -10651,7 +10762,7 @@ function mainapi:InitLiteUI()
 	local headingCount = Instance.new('TextLabel')
 	headingCount.Name = 'CategoryCount'
 	headingCount.Size = UDim2.fromOffset(34, 19)
-	headingCount.Position = UDim2.fromOffset(72, 6)
+	headingCount.Position = UDim2.fromOffset(72, 56)
 	headingCount.BackgroundColor3 = color.Light(uipallet.Main, 0.10)
 	headingCount.BorderSizePixel = 0
 	headingCount.Text = '0'
@@ -10766,7 +10877,7 @@ function mainapi:InitLiteUI()
 			if (selected == 'Favorites' and favorite) or (selected ~= 'Favorites' and category == selected) then categoryCount += 1 end
 		end
 		headingCount.Text = tostring(categoryCount)
-		headingCount.Position = UDim2.fromOffset(math.min(heading.TextBounds.X + 10, 300), 6)
+		headingCount.Position = UDim2.fromOffset(math.min(heading.TextBounds.X + 10, 300), 56)
 		local index = 0
 		for _, module in ipairs(getModules()) do
 			local category = moduleCategory(module)
