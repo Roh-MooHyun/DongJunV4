@@ -69,8 +69,44 @@ local function saveGuiMode(mode)
 	return normalized
 end
 
+local function getRepositoryRefs()
+	local refs = {}
+	local seen = {}
+	local function add(ref)
+		if type(ref) == 'string' then
+			ref = ref:gsub('%s+', '')
+			if ref ~= '' and not seen[ref] then
+				seen[ref] = true
+				table.insert(refs, ref)
+			end
+		end
+	end
+	pcall(function() add(readfile('newvape/profiles/commit.txt')) end)
+	-- commit.txt may contain a stale/deleted commit SHA. Always try live branches too.
+	add('main')
+	add('master')
+	return refs
+end
+
+local function fetchRepositoryFile(repoPath)
+	local lastError = 'no repository refs available'
+	for _, ref in ipairs(getRepositoryRefs()) do
+		local url = 'https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/' .. ref .. '/' .. repoPath
+		for attempt = 1, 2 do
+			local suc, result = pcall(function()
+				return game:HttpGet(url, true)
+			end)
+			if suc and type(result) == 'string' and result ~= '' and result ~= '404: Not Found' and not result:match('^<!DOCTYPE html') then
+				return result, url
+			end
+			lastError = suc and ('empty/404 response from ' .. url) or tostring(result)
+			task.wait(0.25)
+		end
+	end
+	return nil, lastError
+end
+
 local function downloadFile(path, func)
-	-- Empty cache files are not valid downloads; remove them and retry.
 	if isfile(path) then
 		local cachedOk, cached = pcall(readfile, path)
 		if cachedOk and type(cached) == 'string' and cached ~= '' then
@@ -79,30 +115,10 @@ local function downloadFile(path, func)
 		pcall(delfile, path)
 	end
 
-	local res
-	local success = false
-	local branch = 'main'
-	pcall(function()
-		local savedBranch = readfile('newvape/profiles/commit.txt')
-		if type(savedBranch) == 'string' and savedBranch:gsub('%s+', '') ~= '' then
-			branch = savedBranch:gsub('%s+', '')
-		end
-	end)
 	local repoPath = select(1, path:gsub('^newvape/', ''))
-	local url = 'https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/' .. branch .. '/' .. repoPath
-	for attempt = 1, 3 do
-		local suc, result = pcall(function()
-			return game:HttpGet(url, true)
-		end)
-		if suc and type(result) == 'string' and result ~= '' and result ~= '404: Not Found' then
-			res = result
-			success = true
-			break
-		end
-		task.wait(0.5)
-	end
-	if not success then
-		warn('[DongJunV4] Download failed: ' .. url .. ' (check repository path/branch and connection)')
+	local res, source = fetchRepositoryFile(repoPath)
+	if not res then
+		warn('[DongJunV4] Download failed: ' .. repoPath .. ' (' .. tostring(source) .. ')')
 		return ''
 	end
 	if path:match('%.lua$') then
@@ -154,6 +170,8 @@ local guiMode = 'lite'
 saveGuiMode('lite')
 -- The same GUI engine owns both presentations. Switching mode must never reload main.lua.
 local gui = 'new'
+-- Load the dedicated Lite entry point; keep the legacy V4 GUI source untouched.
+local guiSourceName = 'lua_lite'
 
 local function switchGuiMode(nextMode)
 	local normalized = 'lite'
@@ -262,16 +280,15 @@ task.spawn(function()
 	end
 end)
 
--- Force-refresh the GUI source so stale cached ClickGui code cannot override Lua Lite.
-pcall(function() delfile('newvape/guis/new.lua') end)
-local guiSource = downloadFile('newvape/guis/' .. gui .. '.lua')
+-- Use a separate cache/source path for Lua Lite. Never delete or overwrite guis/new.lua.
+local guiSource = downloadFile('newvape/guis/' .. guiSourceName .. '.lua')
 if not guiSource or guiSource == '' then
 	error('[DongJunV4] Failed to fetch guiSource')
 end
 
 local guiFunc, guiErr = _realLoadstring(guiSource, 'gui')
 if not guiFunc then
-	error('[DongJunV4] syntax error in ' .. gui .. '.lua\n' .. tostring(guiErr))
+	error('[DongJunV4] syntax error in ' .. guiSourceName .. '.lua\n' .. tostring(guiErr))
 end
 
 vape = guiFunc()
@@ -279,7 +296,7 @@ if not vape then
 	error('[DongJunV4] GUI returned nil file may be corrupted try deleting newvape/guis/' .. gui .. '.lua and reinjecting.')
 end
 if not vape.Load then
-	if delfile then pcall(function() delfile('newvape/guis/' .. gui .. '.lua') end) end
+	if delfile then pcall(function() delfile('newvape/guis/' .. guiSourceName .. '.lua') end) end
 	error('[DongJunV4] gui file corrupted (missing load) reinject..')
 end
 
