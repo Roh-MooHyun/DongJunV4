@@ -6255,7 +6255,7 @@ run(function()
         speed = tonumber(speed) or 0.3
         local hits = math.clamp(math.floor(tonumber(HitregAdjuster and HitregAdjuster.Enabled and HitregSlider and HitregSlider.Value or HITREG_DEFAULT_HITS) or HITREG_DEFAULT_HITS), 1, 36)
         local base = speed == 0.3 and SwordTiming.HighSpacing or (WeaponSpacing[speed] or speed + 0.03)
-        local requested = hits == 35 and base or (hits == 36 and math.max(17 / 60, 10 / 35) or math.max(base, 10 / math.max(hits - 1, 1)))
+        local requested = hits == 35 and base or (hits == 36 and math.max(17 / 60, 10 / 36) or math.max(base, 10 / math.max(hits - 1, 1)))
         return quantize240(requested * furyMultiplier())
     end
 
