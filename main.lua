@@ -154,6 +154,8 @@ local guiMode = 'lite'
 saveGuiMode('lite')
 -- The same GUI engine owns both presentations. Switching mode must never reload main.lua.
 local gui = 'new'
+-- Load the dedicated Lite entry point; keep the legacy V4 GUI source untouched.
+local guiSourceName = 'lua_lite'
 
 local function switchGuiMode(nextMode)
 	local normalized = 'lite'
@@ -262,16 +264,15 @@ task.spawn(function()
 	end
 end)
 
--- Force-refresh the GUI source so stale cached ClickGui code cannot override Lua Lite.
-pcall(function() delfile('newvape/guis/new.lua') end)
-local guiSource = downloadFile('newvape/guis/' .. gui .. '.lua')
+-- Use a separate cache/source path for Lua Lite. Never delete or overwrite guis/new.lua.
+local guiSource = downloadFile('newvape/guis/' .. guiSourceName .. '.lua')
 if not guiSource or guiSource == '' then
 	error('[DongJunV4] Failed to fetch guiSource')
 end
 
 local guiFunc, guiErr = _realLoadstring(guiSource, 'gui')
 if not guiFunc then
-	error('[DongJunV4] syntax error in ' .. gui .. '.lua\n' .. tostring(guiErr))
+	error('[DongJunV4] syntax error in ' .. guiSourceName .. '.lua\n' .. tostring(guiErr))
 end
 
 vape = guiFunc()
@@ -279,7 +280,7 @@ if not vape then
 	error('[DongJunV4] GUI returned nil file may be corrupted try deleting newvape/guis/' .. gui .. '.lua and reinjecting.')
 end
 if not vape.Load then
-	if delfile then pcall(function() delfile('newvape/guis/' .. gui .. '.lua') end) end
+	if delfile then pcall(function() delfile('newvape/guis/' .. guiSourceName .. '.lua') end) end
 	error('[DongJunV4] gui file corrupted (missing load) reinject..')
 end
 
