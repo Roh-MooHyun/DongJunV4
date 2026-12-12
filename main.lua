@@ -150,16 +150,19 @@ end
 pcall(migrateProfiles)
 
 local requestedMode = type(args) == 'table' and normalizeGuiMode(args.GuiMode) or nil
-local guiMode = 'lite'
-saveGuiMode('lite')
+local guiMode = requestedMode or readSavedGuiMode() or normalizeGuiMode(shared.DongJunGuiMode) or 'new'
+saveGuiMode(guiMode)
 -- The same GUI engine owns both presentations. Switching mode must never reload main.lua.
 local gui = 'new'
 
 local function switchGuiMode(nextMode)
-	local normalized = 'lite'
+	local normalized = normalizeGuiMode(nextMode)
+	if not normalized or normalized == guiMode then return end
 	guiMode = normalized
-	saveGuiMode('lite')
-	if vape and vape.SetGuiMode then pcall(function() vape:SetGuiMode('Lite') end) end
+	saveGuiMode(normalized)	
+	if vape and vape.SetGuiMode then
+		pcall(function() vape:SetGuiMode(normalized == 'lite' and 'Lite' or 'V4') end)
+	end
 end
 
 local function attachGuiModeSwitcher(ui)
@@ -171,7 +174,7 @@ local function attachGuiModeSwitcher(ui)
 		if mode then
 			switchGuiMode(mode)
 		else
-			switchGuiMode('lite')
+			switchGuiMode(guiMode == 'lite' and 'new' or 'lite')
 		end
 	end
 end
