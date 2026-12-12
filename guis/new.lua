@@ -8503,19 +8503,17 @@ mainapi.LiteUIScaleSetting = guipane:CreateSlider({
 
 guipane:CreateDropdown({
 	Name = 'GUI Theme',
-	List = inputService.TouchEnabled and {'new', 'old'} or {'new', 'old', 'rise'},
-	Function = function(val, mouse)
+	List = {'Lua Lite'},
+	Function = function(_, mouse)
+		-- Lua Lite is the only supported presentation. Never reinject/reload
+		-- main.lua when this legacy option is changed; doing so recreated Vape UI.
 		if mouse then
-			writefile('newvape/profiles/gui.txt', val)
-			shared.vapereload = true
-			if shared.VapeDeveloper then
-				loadstring(readfile('newvape/loader.lua'), 'loader')()
-			else
-				loadstring(game:HttpGet('https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/'..readfile('newvape/profiles/commit.txt')..'/loader.lua', true))()
-			end
+			pcall(writefile, 'newvape/profiles/gui.txt', 'lite')
+			shared.DongJunGuiMode = 'Lite'
+			if mainapi.SetGuiMode then pcall(function() mainapi:SetGuiMode('Lite') end) end
 		end
 	end,
-	Tooltip = 'new - The newest vape theme to since v4.05\nold - The vape theme pre v4.05\nrise - Rise 6.0'
+	Tooltip = 'Lua Lite is the only available interface.'
 })
 mainapi.RainbowMode = guipane:CreateDropdown({
 	Name = 'Rainbow Mode',
@@ -10868,7 +10866,14 @@ function mainapi:SetGuiMode(mode)
 			overlay.Object.Parent = (lite and self.LiteOverlayLayer) or scaledgui
 		end
 	end
-	if clickgui then clickgui.Visible = (not lite) and (self.GuiOpen == true) or false end
+	if clickgui then
+		clickgui.Visible = false
+		clickgui.Active = false
+	end
+	if self.VapeButton then
+		pcall(function() self.VapeButton:Destroy() end)
+		self.VapeButton = nil
+	end
 	if self.LiteWindow then self.LiteWindow.Visible = lite and (self.GuiOpen == true) or false end
 	self.GuiMode = 'Lite'
 	shared.DongJunGuiMode = 'Lite'
@@ -10882,7 +10887,8 @@ function mainapi:ToggleGUI()
 		self:InitLiteUI()
 		self.LiteWindow.Visible = self.GuiOpen
 		if self.LiteOverlayLayer then self.LiteOverlayLayer.Visible = self.GuiOpen end
-		if clickgui then clickgui.Visible = false end
+		if clickgui then clickgui.Visible = false; clickgui.Active = false end
+		if self.VapeButton then pcall(function() self.VapeButton:Destroy() end); self.VapeButton = nil end
 	else
 		if clickgui then clickgui.Visible = self.GuiOpen end
 		if self.LiteWindow then self.LiteWindow.Visible = false end
