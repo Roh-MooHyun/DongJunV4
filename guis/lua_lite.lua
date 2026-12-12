@@ -10284,8 +10284,8 @@ function mainapi:InitLiteUI()
 	overlayClose.MouseButton1Click:Connect(function() overlayPanel.Visible = false end)
 	local profileButton = Instance.new('TextButton')
 	profileButton.Name = 'ProfilesButton'
-	profileButton.Size = UDim2.fromOffset(170, 28)
-	profileButton.Position = UDim2.new(0, 20, 1, -76)
+	profileButton.Size = UDim2.fromOffset(150, 26)
+	profileButton.Position = UDim2.new(0, 16, 1, -70)
 	profileButton.BackgroundColor3 = color.Light(uipallet.Main, 0.08)
 	profileButton.BorderSizePixel = 0
 	profileButton.Text = 'Profiles  ›'
@@ -10296,8 +10296,8 @@ function mainapi:InitLiteUI()
 	addCorner(profileButton, UDim.new(0, 5))
 	local profilePanel = Instance.new('Frame')
 	profilePanel.Name = 'LiteProfilesPanel'
-	profilePanel.Size = UDim2.fromOffset(250, 286)
-	profilePanel.Position = UDim2.new(0, 18, 1, -365)
+	profilePanel.Size = UDim2.fromOffset(220, 238)
+	profilePanel.Position = UDim2.new(0, 16, 1, -316)
 	profilePanel.BackgroundColor3 = color.Dark(uipallet.Main, 0.01)
 	profilePanel.BorderSizePixel = 0
 	profilePanel.Visible = false
@@ -10310,8 +10310,8 @@ function mainapi:InitLiteUI()
 	profilePanelStroke.Transparency = 0.5
 	profilePanelStroke.Parent = profilePanel
 	local profileHeader = Instance.new('TextLabel')
-	profileHeader.Size = UDim2.new(1, -44, 0, 34)
-	profileHeader.Position = UDim2.fromOffset(12, 0)
+	profileHeader.Size = UDim2.new(1, -40, 0, 30)
+	profileHeader.Position = UDim2.fromOffset(10, 0)
 	profileHeader.BackgroundTransparency = 1
 	profileHeader.Text = 'Profiles'
 	profileHeader.TextColor3 = uipallet.Text
@@ -10321,8 +10321,8 @@ function mainapi:InitLiteUI()
 	profileHeader.ZIndex = 113
 	profileHeader.Parent = profilePanel
 	local profileClose = Instance.new('TextButton')
-	profileClose.Size = UDim2.fromOffset(24, 24)
-	profileClose.Position = UDim2.new(1, -30, 0, 5)
+	profileClose.Size = UDim2.fromOffset(22, 22)
+	profileClose.Position = UDim2.new(1, -27, 0, 4)
 	profileClose.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
 	profileClose.BorderSizePixel = 0
 	profileClose.Text = '×'
@@ -10332,8 +10332,8 @@ function mainapi:InitLiteUI()
 	profileClose.Parent = profilePanel
 	addCorner(profileClose, UDim.new(0, 4))
 	local profileInput = Instance.new('TextBox')
-	profileInput.Size = UDim2.new(1, -64, 0, 30)
-	profileInput.Position = UDim2.fromOffset(10, 40)
+	profileInput.Size = UDim2.new(1, -58, 0, 26)
+	profileInput.Position = UDim2.fromOffset(8, 34)
 	profileInput.BackgroundColor3 = color.Light(uipallet.Main, 0.07)
 	profileInput.BorderSizePixel = 0
 	profileInput.PlaceholderText = 'Profile name'
@@ -10347,8 +10347,8 @@ function mainapi:InitLiteUI()
 	profileInput.Parent = profilePanel
 	addCorner(profileInput, UDim.new(0, 4))
 	local profileAdd = Instance.new('TextButton')
-	profileAdd.Size = UDim2.fromOffset(34, 30)
-	profileAdd.Position = UDim2.new(1, -44, 0, 40)
+	profileAdd.Size = UDim2.fromOffset(32, 26)
+	profileAdd.Position = UDim2.new(1, -40, 0, 34)
 	profileAdd.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
 	profileAdd.BorderSizePixel = 0
 	profileAdd.Text = 'Save'
@@ -10360,8 +10360,8 @@ function mainapi:InitLiteUI()
 	addCorner(profileAdd, UDim.new(0, 4))
 	local profileList = Instance.new('ScrollingFrame')
 	profileList.Name = 'ProfileList'
-	profileList.Size = UDim2.new(1, -16, 1, -82)
-	profileList.Position = UDim2.fromOffset(8, 78)
+	profileList.Size = UDim2.new(1, -14, 1, -68)
+	profileList.Position = UDim2.fromOffset(7, 65)
 	profileList.BackgroundTransparency = 1
 	profileList.BorderSizePixel = 0
 	profileList.ScrollBarThickness = 3
@@ -10369,7 +10369,7 @@ function mainapi:InitLiteUI()
 	profileList.ZIndex = 113
 	profileList.Parent = profilePanel
 	local profileLayout = Instance.new('UIListLayout')
-	profileLayout.Padding = UDim.new(0, 5)
+	profileLayout.Padding = UDim.new(0, 4)
 	profileLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	profileLayout.Parent = profileList
 	profileLayout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
@@ -10393,7 +10393,7 @@ function mainapi:InitLiteUI()
 		for index, profile in ipairs(profiles) do
 			local row = Instance.new('Frame')
 			row.Name = 'Profile_' .. tostring(profile.Name)
-			row.Size = UDim2.new(1, -2, 0, 34)
+			row.Size = UDim2.new(1, -2, 0, 29)
 			row.LayoutOrder = index
 			row.BackgroundColor3 = profile.Name == self.Profile and color.Light(uipallet.Main, 0.12) or color.Light(uipallet.Main, 0.045)
 			row.BorderSizePixel = 0
@@ -10422,8 +10422,8 @@ function mainapi:InitLiteUI()
 				refreshLiteProfiles()
 			end)
 			local deleteButton = Instance.new('TextButton')
-			deleteButton.Size = UDim2.fromOffset(24, 26)
-			deleteButton.Position = UDim2.new(1, -29, 0, 4)
+			deleteButton.Size = UDim2.fromOffset(22, 23)
+			deleteButton.Position = UDim2.new(1, -27, 0, 3)
 			deleteButton.BackgroundColor3 = color.Light(uipallet.Main, 0.1)
 			deleteButton.BorderSizePixel = 0
 			deleteButton.Text = '×'
@@ -10480,12 +10480,12 @@ function mainapi:InitLiteUI()
 		if child ~= prefsTitle and child ~= prefsClose then table.insert(oldPrefsChildren, child) end
 	end
 	for _, child in ipairs(oldPrefsChildren) do child:Destroy() end
-	litePrefs.Size = UDim2.fromOffset(480, 350)
-	litePrefs.Position = UDim2.new(0, -490, 0.5, -175)
+	litePrefs.Size = UDim2.fromOffset(420, 310)
+	litePrefs.Position = UDim2.new(0, -430, 0.5, -155)
 	litePrefs.AnchorPoint = Vector2.new(0, 0)
 	local settingsNav = Instance.new('ScrollingFrame')
-	settingsNav.Size = UDim2.new(0, 132, 1, -48)
-	settingsNav.Position = UDim2.fromOffset(0, 38)
+	settingsNav.Size = UDim2.new(0, 116, 1, -44)
+	settingsNav.Position = UDim2.fromOffset(0, 36)
 	settingsNav.BackgroundColor3 = color.Dark(uipallet.Main, 0.01)
 	settingsNav.BorderSizePixel = 0
 	settingsNav.ScrollBarThickness = 2
@@ -10495,8 +10495,8 @@ function mainapi:InitLiteUI()
 	settingsNav.Parent = litePrefs
 	local settingsContent = Instance.new('ScrollingFrame')
 	settingsContent.Name = 'SettingsContent'
-	settingsContent.Size = UDim2.new(1, -142, 1, -48)
-	settingsContent.Position = UDim2.fromOffset(137, 42)
+	settingsContent.Size = UDim2.new(1, -124, 1, -44)
+	settingsContent.Position = UDim2.fromOffset(120, 39)
 	settingsContent.BackgroundTransparency = 1
 	settingsContent.BorderSizePixel = 0
 	settingsContent.ScrollBarThickness = 3
@@ -10689,7 +10689,7 @@ function mainapi:InitLiteUI()
 	local function closeSettingsDrawer()
 		if not settingsOpen then return end
 		settingsOpen = false
-		tween:Tween(litePrefs, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(0, -490, 0.5, -175)})
+		tween:Tween(litePrefs, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {Position = UDim2.new(0, -430, 0.5, -155)})
 		tween:Tween(settingsDimmer, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
 		task.delay(0.23, function() if not settingsOpen then litePrefs.Visible = false; settingsDimmer.Visible = false end end)
 	end
@@ -10698,9 +10698,9 @@ function mainapi:InitLiteUI()
 		settingsOpen = true
 		settingsDimmer.Visible = true
 		litePrefs.Visible = true
-		litePrefs.Position = UDim2.new(0, -490, 0.5, -175)
+		litePrefs.Position = UDim2.new(0, -430, 0.5, -155)
 		tween:Tween(settingsDimmer, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0.48})
-		tween:Tween(litePrefs, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0.5, -175)})
+		tween:Tween(litePrefs, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0.5, -155)})
 	end
 	settingsDimmer.MouseButton1Click:Connect(closeSettingsDrawer)
 	liteSettingsButton.MouseButton1Click:Connect(function() if settingsOpen then closeSettingsDrawer() else openSettingsDrawer() end end)
@@ -10773,8 +10773,8 @@ function mainapi:InitLiteUI()
 	addCorner(headingCount, UDim.new(1, 0))
 	local list = Instance.new('ScrollingFrame')
 	list.Name = 'Modules'
-	list.Size = UDim2.new(1, 0, 1, -96)
-	list.Position = UDim2.fromOffset(0, 92)
+	list.Size = UDim2.new(1, 0, 1, -104)
+	list.Position = UDim2.fromOffset(0, 100)
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 3
@@ -10877,7 +10877,11 @@ function mainapi:InitLiteUI()
 			if (selected == 'Favorites' and favorite) or (selected ~= 'Favorites' and category == selected) then categoryCount += 1 end
 		end
 		headingCount.Text = tostring(categoryCount)
-		headingCount.Position = UDim2.fromOffset(math.min(heading.TextBounds.X + 10, 300), 56)
+		task.defer(function()
+			if heading and heading.Parent then
+				headingCount.Position = UDim2.fromOffset(math.min(heading.TextBounds.X + 10, math.max(0, content.AbsoluteSize.X - 42)), 56)
+			end
+		end)
 		local index = 0
 		for _, module in ipairs(getModules()) do
 			local category = moduleCategory(module)
