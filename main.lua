@@ -1,7 +1,7 @@
 repeat task.wait() until game:IsLoaded()
 if shared.vape then shared.vape:Uninject() end
 
-local args = nil
+local args = ...
 if type(args) == "table" and args.Username then
 	shared.ValidatedUsername = args.Username
 end
@@ -36,30 +36,98 @@ local cloneref = cloneref or function(obj) return obj end
 local playersService = cloneref(game:GetService('Players'))
 local httpService = cloneref(game:GetService('HttpService'))
 
-local function downloadFile(path, func)
-	if not isfile(path) then
-		local res
-		local success = false
-		for attempt = 1, 3 do
-			local suc, result = pcall(function()
-				return game:HttpGet('https://raw.githubusercontent.com/MostOpps/DongJunV4/' .. (readfile('newvape/profiles/commit.txt') or 'main') .. '/' .. select(1, path:gsub('newvape/', '')), true)
-			end)
-			if suc and result and result ~= '404: Not Found' and result ~= '' then
-				res = result
-				success = true
-				break
+local function normalizeGuiMode(mode)
+	if type(mode) ~= 'string' then
+		return nil
+	end
+	local clean = mode:gsub('%s+', ''):lower()
+	if clean == 'lite' then
+		return 'lite'
+	elseif clean == 'new' or clean == 'v4' then
+		return 'new'
+	end
+	return nil
+end
+
+local function readSavedGuiMode()
+	local paths = {'newvape/profiles/guimode.txt', 'newvape/profiles/gui.txt'}
+	for _, path in ipairs(paths) do
+		if isfile(path) then
+			local normalized = normalizeGuiMode(readfile(path))
+			if normalized then
+				return normalized
 			end
-			task.wait(0.5)
 		end
-		if not success then
-			warn('[Vape] Failed to download ' .. path .. ' (Skipping asset)')
-			writefile(path, '')
-			return ''
+	end
+	return nil
+end
+
+local function saveGuiMode(mode)
+	local normalized = normalizeGuiMode(mode) or 'new'
+	pcall(writefile, 'newvape/profiles/guimode.txt', normalized == 'lite' and 'Lite' or 'V4')
+	shared.DongJunGuiMode = normalized == 'lite' and 'Lite' or 'V4'
+	return normalized
+end
+
+local function getRepositoryRefs()
+	local refs = {}
+	local seen = {}
+	local function add(ref)
+		if type(ref) == 'string' then
+			ref = ref:gsub('%s+', '')
+			if ref ~= '' and not seen[ref] then
+				seen[ref] = true
+				table.insert(refs, ref)
+			end
 		end
-		if path:find('.lua') then
-			res = '--This watermark is used to delete the file if its cached, remove it to make the file persist after vape updates.\n' .. res
+	end
+	pcall(function() add(readfile('newvape/profiles/commit.txt')) end)
+	-- commit.txt may contain a stale/deleted commit SHA. Always try live branches too.
+	add('main')
+	add('master')
+	return refs
+end
+
+local function fetchRepositoryFile(repoPath)
+	local lastError = 'no repository refs available'
+	for _, ref in ipairs(getRepositoryRefs()) do
+		local url = 'https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/' .. ref .. '/' .. repoPath
+		for attempt = 1, 2 do
+			local suc, result = pcall(function()
+				return game:HttpGet(url, true)
+			end)
+			if suc and type(result) == 'string' and result ~= '' and result ~= '404: Not Found' and not result:match('^<!DOCTYPE html') then
+				return result, url
+			end
+			lastError = suc and ('empty/404 response from ' .. url) or tostring(result)
+			task.wait(0.25)
 		end
-		writefile(path, res)
+	end
+	return nil, lastError
+end
+
+local function downloadFile(path, func)
+	if isfile(path) then
+		local cachedOk, cached = pcall(readfile, path)
+		if cachedOk and type(cached) == 'string' and cached ~= '' then
+			return (func or readfile)(path)
+		end
+		pcall(delfile, path)
+	end
+
+	local repoPath = select(1, path:gsub('^newvape/', ''))
+	local res, source = fetchRepositoryFile(repoPath)
+	if not res then
+		warn('[DongJunV4] Download failed: ' .. repoPath .. ' (' .. tostring(source) .. ')')
+		return ''
+	end
+	if path:match('%.lua$') then
+		res = '--This watermark is used to delete the file if its cached, remove it to make the file persist after vape updates.\n' .. res
+	end
+	local writeOk = pcall(writefile, path, res)
+	if not writeOk then
+		warn('[DongJunV4] Could not cache file: ' .. path)
+		return res
 	end
 	return (func or readfile)(path)
 end
@@ -97,6 +165,35 @@ local function migrateProfiles()
 end
 pcall(migrateProfiles)
 
+local requestedMode = 'lite'
+local guiMode = 'lite'
+saveGuiMode('lite')
+-- The same GUI engine owns both presentations. Switching mode must never reload main.lua.
+local gui = 'new'
+-- Load the dedicated Lite entry point; keep the legacy V4 GUI source untouched.
+local guiSourceName = 'lua_lite'
+
+local function switchGuiMode(nextMode)
+	local normalized = 'lite'
+	guiMode = normalized
+	saveGuiMode('lite')
+	if vape and vape.SetGuiMode then pcall(function() vape:SetGuiMode('Lite') end) end
+end
+
+local function attachGuiModeSwitcher(ui)
+	if not ui then return end
+	ui.GetGuiMode = function()
+		return guiMode == 'lite' and 'Lite' or 'V4'
+	end
+	ui.SwitchGuiMode = function(_, mode)
+		if mode then
+			switchGuiMode(mode)
+		else
+			switchGuiMode('lite')
+		end
+	end
+end
+
 local function finishLoading()
 	vape.Init = nil
 	if not vape.Load then
@@ -105,6 +202,13 @@ local function finishLoading()
 	end
 	
 	pcall(function() vape:Load() end)
+	-- Do not inherit the legacy ClickGui's visibility during startup.
+	vape.GuiOpen = false
+	if vape.InitLiteUI then pcall(vape.InitLiteUI, vape) end
+	if vape.SetGuiMode then pcall(vape.SetGuiMode, vape, 'Lite') end
+	if vape.LiteWindow then pcall(function() vape.LiteWindow.Visible = false end) end
+	if vape.LiteOverlayLayer then pcall(function() vape.LiteOverlayLayer.Visible = false end) end
+	attachGuiModeSwitcher(vape)
 	
 	vape:Clean(task.spawn(function()
 		repeat
@@ -118,7 +222,7 @@ local function finishLoading()
 		if (not teleportedServers) and (not shared.VapeIndependent) then
 			teleportedServers = true
 			local teleportScript = [[
-				loadstring(game:HttpGet('https://raw.githubusercontent.com/MostOpps/DongJunV4/'..readfile('newvape/profiles/commit.txt')..'/loader.lua', true), 'loader')()
+				loadstring(game:HttpGet('https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/'..readfile('newvape/profiles/commit.txt')..'/loader.lua', true), 'loader')()
 			]]
 			if shared.VapeDeveloper then
 				teleportScript = 'shared.VapeDeveloper = true\n' .. teleportScript
@@ -134,7 +238,7 @@ local function finishLoading()
 		end
 	end))
 	
-	if not shared.vapereload then
+	if true then
 		local name = shared.ValidatedUsername and ('wsg, ' .. shared.ValidatedUsername .. ' :D ') or 'welcome '
 		pcall(function()
 			if vape.CreateNotification then
@@ -166,11 +270,6 @@ local ASSETS_NEW = {
 	'guiicon.png', 'settingsicon.png', 'checkbox.png', 'barlogo.png'
 }
 
-if not isfile('newvape/profiles/gui.txt') then
-	writefile('newvape/profiles/gui.txt', 'new')
-end
-local gui = readfile('newvape/profiles/gui.txt')
-
 if not isfolder('newvape/assets/' .. gui) then
 	makefolder('newvape/assets/' .. gui)
 end
@@ -181,14 +280,15 @@ task.spawn(function()
 	end
 end)
 
-local guiSource = downloadFile('newvape/guis/' .. gui .. '.lua')
+-- Use a separate cache/source path for Lua Lite. Never delete or overwrite guis/new.lua.
+local guiSource = downloadFile('newvape/guis/' .. guiSourceName .. '.lua')
 if not guiSource or guiSource == '' then
 	error('[DongJunV4] Failed to fetch guiSource')
 end
 
 local guiFunc, guiErr = _realLoadstring(guiSource, 'gui')
 if not guiFunc then
-	error('[DongJunV4] syntax error in ' .. gui .. '.lua\n' .. tostring(guiErr))
+	error('[DongJunV4] syntax error in ' .. guiSourceName .. '.lua\n' .. tostring(guiErr))
 end
 
 vape = guiFunc()
@@ -196,7 +296,7 @@ if not vape then
 	error('[DongJunV4] GUI returned nil file may be corrupted try deleting newvape/guis/' .. gui .. '.lua and reinjecting.')
 end
 if not vape.Load then
-	if delfile then pcall(function() delfile('newvape/guis/' .. gui .. '.lua') end) end
+	if delfile then pcall(function() delfile('newvape/guis/' .. guiSourceName .. '.lua') end) end
 	error('[DongJunV4] gui file corrupted (missing load) reinject..')
 end
 
@@ -236,7 +336,7 @@ if not shared.VapeIndependent then
 	else
 		if not shared.VapeDeveloper then
 			local suc, res = pcall(function()
-				return game:HttpGet('https://raw.githubusercontent.com/MostOpps/DongJunV4/' .. (readfile('newvape/profiles/commit.txt') or 'main') .. '/games/' .. gameFileId .. '.lua', true)
+				return game:HttpGet('https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/' .. (readfile('newvape/profiles/commit.txt') or 'main') .. '/games/' .. gameFileId .. '.lua', true)
 			end)
 			if suc and res and res ~= '404: Not Found' then
 				pcall(function()
