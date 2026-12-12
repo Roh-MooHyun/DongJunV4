@@ -1401,19 +1401,53 @@ local function createMobileButton(moduleapi, position, savedW, savedH)
 	addMobileButton(moduleapi, sx, sy, savedW, savedH, true) 
 end
 
+local function getRepositoryRefs()
+	local refs = {}
+	local seen = {}
+	local function add(ref)
+		if type(ref) == 'string' then
+			ref = ref:gsub('%s+', '')
+			if ref ~= '' and not seen[ref] then
+				seen[ref] = true
+				table.insert(refs, ref)
+			end
+		end
+	end
+	pcall(function() add(readfile('newvape/profiles/commit.txt')) end)
+	add('main')
+	add('master')
+	return refs
+end
+
 local function downloadFile(path, func)
 	if not isfile(path) then
 		createDownloader(path)
-		local suc, res = pcall(function()
-			return game:HttpGet('https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/'..readfile('newvape/profiles/commit.txt')..'/'..select(1, path:gsub('newvape/', '')), true)
-		end)
-		if not suc or res == '404: Not Found' then
-			error(res)
+		local repoPath = select(1, path:gsub('^newvape/', ''))
+		local res
+		local lastError = 'no repository refs available'
+		for _, ref in ipairs(getRepositoryRefs()) do
+			local url = 'https://raw.githubusercontent.com/Roh-MooHyun/DongJunV4/' .. ref .. '/' .. repoPath
+			local suc, result = pcall(function()
+				return game:HttpGet(url, true)
+			end)
+			if suc and type(result) == 'string' and result ~= '' and result ~= '404: Not Found' and not result:match('^<!DOCTYPE html') then
+				res = result
+				break
+			end
+			lastError = suc and ('empty/404 response from ' .. url) or tostring(result)
 		end
-		if path:find('.lua') then
-			res = '--This watermark is used to delete the file if its cached, remove it to make the file persist after vape updates.\n'..res
+		if not res then
+			warn('[Lua Lite] Asset download failed: ' .. repoPath .. ' (' .. tostring(lastError) .. ')')
+			return ''
 		end
-		writefile(path, res)
+		if path:match('%.lua$') then
+			res = '--This watermark is used to delete the file if its cached, remove it to make the file persist after vape updates.\n' .. res
+		end
+		local writeOk = pcall(writefile, path, res)
+		if not writeOk then
+			warn('[Lua Lite] Could not cache file: ' .. path)
+			return ''
+		end
 	end
 	return (func or readfile)(path)
 end
