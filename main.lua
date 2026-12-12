@@ -149,7 +149,7 @@ local function migrateProfiles()
 end
 pcall(migrateProfiles)
 
-local requestedMode = type(args) == 'table' and normalizeGuiMode(args.GuiMode) or nil
+local requestedMode = 'lite'
 local guiMode = 'lite'
 saveGuiMode('lite')
 -- The same GUI engine owns both presentations. Switching mode must never reload main.lua.
@@ -185,7 +185,11 @@ local function finishLoading()
 	
 	pcall(function() vape:Load() end)
 	if vape.InitLiteUI then pcall(vape.InitLiteUI, vape) end
-	if vape.SetGuiMode then pcall(vape.SetGuiMode, vape, guiMode == 'lite' and 'Lite' or 'V4') end
+	if vape.SetGuiMode then pcall(vape.SetGuiMode, vape, 'Lite') end
+	if vape.VapeButton then pcall(function() vape.VapeButton:Destroy() end); vape.VapeButton = nil end
+	if vape.gui and vape.gui.ScaledGui and vape.gui.ScaledGui.ClickGui then
+		pcall(function() vape.gui.ScaledGui.ClickGui.Visible = false; vape.gui.ScaledGui.ClickGui.Active = false end)
+	end
 	attachGuiModeSwitcher(vape)
 	
 	vape:Clean(task.spawn(function()
