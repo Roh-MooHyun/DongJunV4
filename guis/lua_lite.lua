@@ -9842,22 +9842,46 @@ function mainapi:InitLiteUI()
 				end
 			end
 		end
-		local layout = children:FindFirstChildOfClass('UIListLayout')
+		local layout = children:FindFirstChildOfClass('UIListLayout') or children:FindFirstChildOfClass('UIGridLayout')
+		local canvasRefreshQueued = false
 		local function updateCanvas()
-			local heightNow = layout and layout.AbsoluteContentSize.Y or children.AbsoluteSize.Y
-			children.Size = UDim2.new(1, 0, 0, math.max(heightNow + 8, 48))
-			scroll.CanvasSize = UDim2.fromOffset(0, math.max(heightNow + 16, scroll.AbsoluteSize.Y))
+			if not scroll.Parent or children.Parent ~= scroll then return end
+			-- Dropdowns and conditional settings change their Size/Visible state
+			-- over a frame. Read the layout only after Roblox has recalculated it.
+			local heightNow = layout and layout.AbsoluteContentSize.Y or 0
+			if heightNow <= 0 then
+				for _, child in ipairs(children:GetChildren()) do
+					if child:IsA('GuiObject') and child.Visible then
+						heightNow = math.max(heightNow, child.Position.Y.Offset + child.AbsoluteSize.Y)
+					end
+				end
+			end
+			local contentHeight = math.max(heightNow + 8, 48)
+			children.Size = UDim2.new(1, 0, 0, contentHeight)
+			scroll.CanvasSize = UDim2.fromOffset(0, math.max(contentHeight + 8, scroll.AbsoluteSize.Y))
 		end
-		if layout then record.layoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(updateCanvas) end
 		local function queueCanvasRefresh()
+			if canvasRefreshQueued then return end
+			canvasRefreshQueued = true
 			task.defer(function()
-				if scroll and scroll.Parent and children and children.Parent == scroll then updateCanvas(); task.defer(updateCanvas) end
+				-- Two layout passes prevent the initial blank gap after a settings
+				-- window is first opened; moving the window previously forced this.
+				runService.Heartbeat:Wait()
+				runService.Heartbeat:Wait()
+				canvasRefreshQueued = false
+				if scroll and scroll.Parent and children and children.Parent == scroll then
+					updateCanvas()
+					runService.Heartbeat:Wait()
+					updateCanvas()
+				end
 			end)
 		end
+		if layout then record.layoutConnection = layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(queueCanvasRefresh) end
 		record.visibilityConnections = {}
 		local function watchVisibility(descendant)
 			if descendant:IsA('GuiObject') then
 				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('Visible'):Connect(queueCanvasRefresh))
+				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('Size'):Connect(queueCanvasRefresh))
 				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('AbsoluteSize'):Connect(queueCanvasRefresh))
 			elseif descendant:IsA('UIListLayout') or descendant:IsA('UIGridLayout') then
 				table.insert(record.visibilityConnections, descendant:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(queueCanvasRefresh))
@@ -9866,8 +9890,7 @@ function mainapi:InitLiteUI()
 		record.descendantAddedConnection = children.DescendantAdded:Connect(function(descendant) watchVisibility(descendant); queueCanvasRefresh() end)
 		record.descendantRemovingConnection = children.DescendantRemoving:Connect(queueCanvasRefresh)
 		for _, descendant in ipairs(children:GetDescendants()) do watchVisibility(descendant) end
-		updateCanvas()
-		task.defer(queueCanvasRefresh)
+		queueCanvasRefresh()
 		-- Drag only from the title bar. Existing overlapping windows are allowed
 		-- at spawn, but a drag cannot increase overlap with another window.
 		local dragging, dragStart, startAbs = false, nil, nil
@@ -10276,16 +10299,67 @@ function mainapi:InitLiteUI()
 	profileButton.Parent = root
 	addCorner(profileButton, UDim.new(0, 5))
 	local liteProfileCategory = self.Categories and self.Categories.Profiles
+	local profileDragConnection, profileDragChanged, profileDragEnded
 	if liteProfileCategory and liteProfileCategory.Object then
-		liteProfileCategory.Object.Parent = root
-		liteProfileCategory.Object.Position = UDim2.new(0, 198, 1, -320)
-		liteProfileCategory.Object.ZIndex = 110
-		for _, obj in ipairs(liteProfileCategory.Object:GetDescendants()) do if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 111) end end
-		liteProfileCategory.Object.Visible = false
+		local profileWindow = liteProfileCategory.Object
+		profileWindow.Parent = root
+		profileWindow.AnchorPoint = Vector2.new(0, 1)
+		profileWindow.Position = UDim2.new(0, 198, 1, -112)
+		profileWindow.Size = UDim2.fromOffset(270, 300)
+		profileWindow.ZIndex = 110
+		profileWindow.ClipsDescendants = true
+		for _, obj in ipairs(profileWindow:GetDescendants()) do
+			if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 111) end
+			if obj:IsA('TextButton') and obj.Name ~= 'AddButton' then
+				if obj.Size.X.Offset == 200 then obj.Size = UDim2.new(1, -16, 0, obj.Size.Y.Offset) end
+			end
+		end
+		-- The legacy drag helper divides by the global Vape scale. This window
+		-- lives under Lite's separate UIScale, so use the Lite scale here.
+		if draggableids[profileWindow] then draggableids[profileWindow]:Disconnect(); draggableids[profileWindow] = nil end
+		profileWindow.InputBegan:Connect(function(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+			if input.Position.Y - profileWindow.AbsolutePosition.Y > 42 then return end
+			local liteScale = (self.LiteUIScale and self.LiteUIScale.Scale) or 1
+			local start = input.Position
+			local startPos = profileWindow.Position
+			if profileDragChanged then profileDragChanged:Disconnect() end
+			if profileDragEnded then profileDragEnded:Disconnect() end
+			profileDragChanged = inputService.InputChanged:Connect(function(move)
+				if move.UserInputType ~= (input.UserInputType == Enum.UserInputType.MouseButton1 and Enum.UserInputType.MouseMovement or Enum.UserInputType.Touch) then return end
+				local delta = (move.Position - start) / math.max(liteScale, 0.01)
+				profileWindow.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			end)
+			profileDragEnded = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					if profileDragChanged then profileDragChanged:Disconnect(); profileDragChanged = nil end
+					if profileDragEnded then profileDragEnded:Disconnect(); profileDragEnded = nil end
+				end
+			end)
+		end)
+		profileWindow.Visible = false
 	end
 	profileButton.MouseButton1Click:Connect(function()
 		local category = self.Categories and self.Categories.Profiles
-		if category and category.Object then category.Object.Visible = not category.Object.Visible end
+		if category and category.Object then
+			local opening = not category.Object.Visible
+			category.Object.Visible = opening
+			if opening then
+				-- Rebuild from the live profile table so profiles saved during this session appear.
+				pcall(function() category:ChangeValue() end)
+				if not category.Expanded then category:Expand() end
+				local childList = category.Object:FindFirstChild('Children')
+				if childList then childList.Visible = true end
+				task.defer(function()
+					if not category.Object or not category.Object.Parent or not category.Object.Visible then return end
+					local currentChildren = category.Object:FindFirstChild('Children')
+					local layout = currentChildren and currentChildren:FindFirstChildOfClass('UIListLayout')
+					local contentHeight = layout and layout.AbsoluteContentSize.Y or 0
+					if currentChildren then currentChildren.CanvasSize = UDim2.fromOffset(0, contentHeight + 16) end
+					category.Object.Size = UDim2.fromOffset(270, math.clamp(58 + contentHeight, 150, 360))
+				end)
+			end
+		end
 	end)
 	-- Rebuild the Settings popup as a Lite navigation panel while reusing the
 	-- actual legacy Vape option instances (not screenshots or placeholder rows).
@@ -10532,12 +10606,13 @@ function mainapi:InitLiteUI()
 	-- Search Modules lives at the top of the Lite sidebar, with the original Vape search icon.
 	local searchHolder = Instance.new('Frame')
 	searchHolder.Name = 'SearchModules'
-	searchHolder.Size = UDim2.fromOffset(280, 34)
-	searchHolder.AnchorPoint = Vector2.new(0.5, 0)
-	searchHolder.Position = UDim2.new(0.5, 0, 0, 0)	
+	searchHolder.Size = UDim2.new(1, 0, 0, 34)
+	searchHolder.AnchorPoint = Vector2.new(0, 0)
+	searchHolder.Position = UDim2.fromOffset(0, 0)	
 	searchHolder.BackgroundColor3 = color.Dark(uipallet.Main, 0.02)
 	searchHolder.BorderSizePixel = 0
 	searchHolder.Parent = content
+	searchHolder:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() searchHolder.Size = UDim2.new(1, 0, 0, 34) end)
 	addCorner(searchHolder, UDim.new(0, 5))
 	local searchIcon = Instance.new('ImageLabel')
 	searchIcon.Name = 'SearchIcon'
@@ -10565,7 +10640,7 @@ function mainapi:InitLiteUI()
 	local heading = Instance.new('TextLabel')
 	heading.Name = 'CategoryTitle'
 	heading.Size = UDim2.new(1, 0, 0, 30)
-	heading.Position = UDim2.fromOffset(0, 42)
+	heading.Position = UDim2.fromOffset(0, 50)
 	heading.BackgroundTransparency = 1
 	heading.Text = 'Combat'
 	heading.TextColor3 = uipallet.Text
@@ -10587,8 +10662,8 @@ function mainapi:InitLiteUI()
 	addCorner(headingCount, UDim.new(1, 0))
 	local list = Instance.new('ScrollingFrame')
 	list.Name = 'Modules'
-	list.Size = UDim2.new(1, 0, 1, -82)
-	list.Position = UDim2.fromOffset(0, 78)
+	list.Size = UDim2.new(1, 0, 1, -96)
+	list.Position = UDim2.fromOffset(0, 92)
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 3
@@ -10684,10 +10759,6 @@ function mainapi:InitLiteUI()
 			counts[cat] = (counts[cat] or 0) + 1
 			if module.LitePinned or module.Pinned then counts.Favorites = (counts.Favorites or 0) + 1 end
 		end
-		for categoryName, button in pairs(navButtons) do
-			local count = button:FindFirstChild('Count')
-			if count then count.Text = tostring(counts[categoryName] or 0) end
-		end
 		local categoryCount = 0
 		for _, module in ipairs(getModules()) do
 			local category = moduleCategory(module)
@@ -10695,7 +10766,7 @@ function mainapi:InitLiteUI()
 			if (selected == 'Favorites' and favorite) or (selected ~= 'Favorites' and category == selected) then categoryCount += 1 end
 		end
 		headingCount.Text = tostring(categoryCount)
-		headingCount.Position = UDim2.fromOffset(math.min(heading.TextBounds.X + 10, 250), 6)
+		headingCount.Position = UDim2.fromOffset(math.min(heading.TextBounds.X + 10, 300), 6)
 		local index = 0
 		for _, module in ipairs(getModules()) do
 			local category = moduleCategory(module)
@@ -10821,15 +10892,24 @@ function mainapi:InitLiteUI()
 		selected = name
 		heading.Text = name
 		for key, button in pairs(navButtons) do
-			button.BackgroundColor3 = key == name and Color3.new(1, 1, 1) or Color3.new(0, 0, 0)
-			button.BackgroundTransparency = key == name and 0 or 1
+			local active = key == name
+			button.BackgroundColor3 = active and color.Light(uipallet.Main, 0.10) or Color3.new(0, 0, 0)
+			button.BackgroundTransparency = active and 0.08 or 1
 			local gradient = button:FindFirstChildOfClass('UIGradient')
-			if key == name then
+			local stripe = button:FindFirstChild('SelectedStripe')
+			local stroke = button:FindFirstChildOfClass('UIStroke')
+			if stripe then stripe.Visible = active end
+			if stroke then stroke.Enabled = active end
+			if active then
 				if not gradient then registerLiteGradient(button) end
 			else
 				if gradient then gradient:Destroy() end
 				liteGradientTargets[button] = nil
 			end
+			local label = button:FindFirstChild('CategoryLabel')
+			local icon = button:FindFirstChild('CategoryIcon')
+			if label then label.TextColor3 = active and uipallet.Text or color.Dark(uipallet.Text, 0.05) end
+			if icon then icon.ImageColor3 = active and uipallet.Text or color.Dark(uipallet.Text, 0.08) end
 		end
 		refresh()
 	end
@@ -10867,16 +10947,22 @@ function mainapi:InitLiteUI()
 		categoryLabel.TextXAlignment = Enum.TextXAlignment.Left
 		categoryLabel.Size = UDim2.new(1, -58, 1, 0)
 		categoryLabel.Parent = button
-		local countLabel = Instance.new('TextLabel')
-		countLabel.Name = 'Count'
-		countLabel.Size = UDim2.fromOffset(24, 18)
-		countLabel.Position = UDim2.new(1, -30, 0.5, -9)
-		countLabel.BackgroundTransparency = 1
-		countLabel.Text = '0'
-		countLabel.TextColor3 = color.Dark(uipallet.Text, 0.22)
-		countLabel.TextSize = 10
-		countLabel.FontFace = uipallet.Font
-		countLabel.Parent = button
+		local selectedStripe = Instance.new('Frame')
+		selectedStripe.Name = 'SelectedStripe'
+		selectedStripe.Size = UDim2.fromOffset(3, 22)
+		selectedStripe.Position = UDim2.fromOffset(0, 7)
+		selectedStripe.BackgroundColor3 = Color3.new(1, 1, 1)
+		selectedStripe.BorderSizePixel = 0
+		selectedStripe.Visible = false
+		selectedStripe.Parent = button
+		addCorner(selectedStripe, UDim.new(1, 0))
+		registerLiteGradient(selectedStripe)
+		local navStroke = Instance.new('UIStroke')
+		navStroke.Color = liteAccentColors()
+		navStroke.Transparency = 0.55
+		navStroke.Thickness = 1
+		navStroke.Enabled = false
+		navStroke.Parent = button
 		button.MouseButton1Click:Connect(function() selectCategory(name) end)
 		navButtons[name] = button
 	end
