@@ -184,12 +184,12 @@ local function finishLoading()
 	end
 	
 	pcall(function() vape:Load() end)
+	-- Do not inherit the legacy ClickGui's visibility during startup.
+	vape.GuiOpen = false
 	if vape.InitLiteUI then pcall(vape.InitLiteUI, vape) end
 	if vape.SetGuiMode then pcall(vape.SetGuiMode, vape, 'Lite') end
-	if vape.VapeButton then pcall(function() vape.VapeButton:Destroy() end); vape.VapeButton = nil end
-	if vape.gui and vape.gui.ScaledGui and vape.gui.ScaledGui.ClickGui then
-		pcall(function() vape.gui.ScaledGui.ClickGui.Visible = false; vape.gui.ScaledGui.ClickGui.Active = false end)
-	end
+	if vape.LiteWindow then pcall(function() vape.LiteWindow.Visible = false end) end
+	if vape.LiteOverlayLayer then pcall(function() vape.LiteOverlayLayer.Visible = false end) end
 	attachGuiModeSwitcher(vape)
 	
 	vape:Clean(task.spawn(function()
@@ -262,6 +262,8 @@ task.spawn(function()
 	end
 end)
 
+-- Force-refresh the GUI source so stale cached ClickGui code cannot override Lua Lite.
+pcall(function() delfile('newvape/guis/new.lua') end)
 local guiSource = downloadFile('newvape/guis/' .. gui .. '.lua')
 if not guiSource or guiSource == '' then
 	error('[DongJunV4] Failed to fetch guiSource')
