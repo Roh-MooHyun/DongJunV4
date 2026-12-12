@@ -6189,15 +6189,339 @@ run(function()
         return 1
     end
 
+    -- BedWars HitregAdjuster: ported around the BedWars SwordController request path.
+    -- The module queues the game's normal sword request, then sends SwordHit using
+    -- the current BedWars Client remote once the local timing window is ready.
+    local HitregAdjuster
+    local HitregSlider
+    local hitregState = {
+        enabled = false,
+        pending = nil,
+        lastSent = 0,
+        lastServerHit = 0,
+        lastSwing = 0,
+        frame = 1 / 60,
+        stamp = 0,
+        trailTimes = {},
+        trailPositions = {},
+        gamepadHeld = 0
+    }
+
+    local HITREG_TICK = 1 / 60
+    local HITREG_DEFAULT_HITS = 35
+
+    local function hitregClock()
+        return os.clock()
+    end
+
+    local function hitregTrack(position, now)
+        local times, positions = hitregState.trailTimes, hitregState.trailPositions
+        if #times > 0 and now - times[#times] > 0.25 then
+            table.clear(times)
+            table.clear(positions)
+        end
+        table.insert(times, now)
+        table.insert(positions, position)
+        while #times > 2 and now - times[2] >= 0.3 do
+            table.remove(times, 1)
+            table.remove(positions, 1)
+        end
+    end
+
+    local function hitregTrailAt(atTime, fallback)
+        local times, positions = hitregState.trailTimes, hitregState.trailPositions
+        if #times == 0 then return fallback end
+        if atTime <= times[1] then return positions[1] end
+        for index = 2, #times do
+            if times[index] >= atTime then
+                local delta = times[index] - times[index - 1]
+                local alpha = delta > 0 and math.clamp((atTime - times[index - 1]) / delta, 0, 1) or 1
+                return positions[index - 1]:Lerp(positions[index], alpha)
+            end
+        end
+        return positions[#positions]
+    end
+
+    local function hitregGetWeapon(controller)
+        local ok, hand = pcall(function() return controller:getHandItem() end)
+        local tool = ok and hand and hand.tool
+        if not tool then return nil end
+        local item = bedwars.ItemMeta and bedwars.ItemMeta[tool.Name]
+        if not item or not item.sword then return nil end
+        return tool, item
+    end
+
+    local function hitregSpacing(speed)
+        speed = tonumber(speed) or 0.3
+        local hits = math.clamp(math.floor(tonumber(HitregAdjuster and HitregAdjuster.Enabled and HitregSlider and HitregSlider.Value or HITREG_DEFAULT_HITS) or HITREG_DEFAULT_HITS), 1, 36)
+        local base = speed == 0.3 and SwordTiming.HighSpacing or (WeaponSpacing[speed] or speed + 0.03)
+        local requested = hits == 35 and base or (hits == 36 and math.max(17 / 60, 10 / 35) or math.max(base, 10 / math.max(hits - 1, 1)))
+        return quantize240(requested * furyMultiplier())
+    end
+
+    local function hitregConfirmTarget(targetCharacter)
+        if not targetCharacter then return end
+        local damageAt = targetCharacter:GetAttribute('LastDamageTakenTime')
+        local damagedBy = targetCharacter:GetAttribute('LastDamagedByUser')
+        if type(damageAt) == 'number' and damageAt > hitregState.stamp
+            and (damagedBy == nil or damagedBy == lplr.UserId) then
+            hitregState.stamp = damageAt
+            hitregState.lastServerHit = hitregClock()
+            hitregState.pending = nil
+        end
+    end
+
+    local function hitregReady(targetCharacter)
+        hitregConfirmTarget((hitregState.pending and hitregState.pending.target) or targetCharacter)
+        local now = hitregClock()
+        local tool = hitregGetWeapon(bedwars.SwordController)
+        if not tool then return false, 0 end
+        local speed = 0.3
+        local item = bedwars.ItemMeta and bedwars.ItemMeta[tool.Name]
+        if item and item.sword and type(item.sword.attackSpeed) == 'number' then
+            speed = item.sword.attackSpeed
+        end
+        local spacing = hitregSpacing(speed)
+        local nextAllowed = hitregState.lastSent + spacing
+        local ping = store.ping and store.ping.total or 0.1
+        local confirmTimeout = math.clamp(ping * 2 + 0.12, 0.18, 0.65)
+        if hitregState.pending and now - hitregState.pending.sentAt < confirmTimeout then
+            return false, math.max(nextAllowed, hitregState.pending.sentAt + confirmTimeout) - now
+        end
+        if hitregState.pending then
+            hitregState.pending = nil
+        end
+        return now >= nextAllowed, math.max(nextAllowed - now, 0)
+    end
+
+    local function hitregSend(request, targetCharacter)
+        local targetEntity = request[2]
+        local targetInstance = targetEntity and targetEntity.getInstance and targetEntity:getInstance()
+        local targetRoot = targetInstance and targetInstance.PrimaryPart
+        local humanoid = targetInstance and targetInstance:FindFirstChildOfClass('Humanoid')
+        local weapon = hitregGetWeapon(bedwars.SwordController)
+        if not targetInstance or not targetRoot or not targetInstance:IsDescendantOf(workspace)
+            or (humanoid and humanoid.Health <= 0) or not weapon or not entitylib.isAlive
+            or bedwars.SwordController.disableSwingState then
+            return false
+        end
+
+        local localRoot = entitylib.character and entitylib.character.RootPart
+        if not localRoot then return false end
+        local now = hitregClock()
+        local range = weapon and bedwars.ItemMeta[weapon.Name]
+        range = range and range.sword and range.sword.attackRange or store.SwordDistance or 14.4
+
+        local previousA = hitregTrailAt(now - 0.07, localRoot.Position)
+        local previousB = hitregTrailAt(now - 0.11, localRoot.Position)
+        local velocity = targetRoot.AssemblyLinearVelocity * Vector3.new(1, 0, 1) * 0.01
+        local predicted = targetRoot.Position + (velocity.Magnitude > 8 and velocity.Unit * 8 or velocity)
+        local distance = math.max((targetRoot.Position - previousA).Magnitude, (targetRoot.Position - previousB).Magnitude)
+        local predictedDistance = math.max((predicted - previousA).Magnitude, (predicted - previousB).Magnitude, distance - 3)
+        if predictedDistance > range + 3.4 then return false end
+
+        local targetVelocity = targetRoot.AssemblyLinearVelocity * 0.05
+        local targetPosition = targetRoot.Position - (targetVelocity.Magnitude > 2 and targetVelocity.Unit * 2 or targetVelocity)
+        local delta = targetPosition - hitregTrailAt(now - 0.09, localRoot.Position)
+        local direction = delta.Magnitude > 0.001 and delta.Unit or Vector3.new(0, -1, 0)
+        local selfPosition = targetPosition - direction * math.min(delta.Magnitude, range - 1)
+        local remote
+        local ok = pcall(function()
+            remote = bedwars.Client:Get('SwordHit')
+        end)
+        if not ok or not remote or type(remote.SendToServer) ~= 'function' then return false end
+
+        local chargeRatio = tonumber(request[3]) or 0
+        hitregState.stamp = math.max(hitregState.stamp, targetInstance:GetAttribute('LastDamageTakenTime') or 0)
+        hitregState.pending = {target = targetInstance, sentAt = now}
+        hitregState.lastSent = now
+        hitregState.lastSwing = now
+
+        local sent, sendError = pcall(function()
+            remote:SendToServer({
+                weapon = weapon,
+                chargedAttack = {chargeRatio = chargeRatio},
+                entityInstance = targetInstance,
+                validate = {
+                    raycast = {
+                        cameraPosition = {value = selfPosition},
+                        cursorDirection = {value = direction}
+                    },
+                    targetPosition = {value = targetPosition},
+                    selfPosition = {value = selfPosition}
+                }
+            })
+        end)
+        if not sent then
+            hitregState.pending = nil
+            warn('[DongJunV4] HitregAdjuster SwordHit failed: ' .. tostring(sendError))
+            return false
+        end
+        return true
+    end
+
+    local function hitregQueue(request)
+        if not hitregState.enabled then return false end
+        -- Do not interfere with the custom Killaura request pipeline.
+        if store.kaSending or store.KillauraTarget or (tick() - (store.kaTargetAt or 0) < 0.2) then
+            return false
+        end
+        local targetEntity = request[2]
+        local targetCharacter = targetEntity and targetEntity.getInstance and targetEntity:getInstance()
+        if not targetCharacter then return false end
+
+        hitregState.pendingRequest = request
+        if hitregState.workerRunning then return true end
+        hitregState.workerRunning = true
+        task.spawn(function()
+            local deadline = hitregClock() + math.max(0.5, hitregSpacing(0.3) + 0.5)
+            repeat
+                local queued = hitregState.pendingRequest
+                if not queued or not hitregState.enabled then break end
+                local entity = queued[2]
+                local character = entity and entity.getInstance and entity:getInstance()
+                if not character or not character:IsDescendantOf(workspace) then
+                    hitregState.pendingRequest = nil
+                    break
+                end
+                local ready, waitFor = hitregReady(character)
+                if ready then
+                    if hitregSend(queued, character) then
+                        hitregState.pendingRequest = nil
+                        break
+                    end
+                    hitregState.pendingRequest = nil
+                    break
+                end
+                if hitregClock() >= deadline then
+                    hitregState.pendingRequest = nil
+                    break
+                end
+                runService.Heartbeat:Wait()
+            until not hitregState.enabled
+            hitregState.workerRunning = false
+        end)
+        return true
+    end
+
+    HitregAdjuster = vape.Categories.Combat:CreateModule({
+        Name = 'HitregAdjuster',
+        Tooltip = 'Adjusts BedWars sword request timing using the selected hit rate.',
+        Function = function(enabled)
+            local controller = bedwars.SwordController
+            if not controller then
+                if enabled then task.defer(function() if HitregAdjuster and HitregAdjuster.Enabled then HitregAdjuster:Toggle() end end) end
+                return
+            end
+            if enabled then
+                hitregState.enabled = true
+                hitregState.pending = nil
+                hitregState.pendingRequest = nil
+                hitregState.lastSent = 0
+                hitregState.stamp = 0
+
+                local originalSend = controller.sendServerRequest
+                local function hitregHook(...)
+                    if not hitregState.enabled or store.Attacking then
+                        return originalSend(...)
+                    end
+                    local request = table.pack(...)
+                    if hitregQueue(request) then return nil end
+                    return originalSend(...)
+                end
+                hitregState.originalSend = originalSend
+                hitregState.hook = hitregHook
+                controller.sendServerRequest = hitregHook
+                HitregAdjuster:Clean(function()
+                    hitregState.enabled = false
+                    hitregState.pending = nil
+                    hitregState.pendingRequest = nil
+                    hitregState.workerRunning = false
+                    if controller.sendServerRequest == hitregHook then
+                        controller.sendServerRequest = originalSend
+                    end
+                    hitregState.hook = nil
+                    hitregState.originalSend = nil
+                end)
+
+                local syncEvents = bedwars.ClientSyncEvents
+                local swordSwing = syncEvents and syncEvents.SwordSwing
+                if swordSwing then
+                    local ok, swingConnection = pcall(function()
+                        return swordSwing:setPriority(150):connect(function(event)
+                            if not hitregState.enabled or type(event) ~= 'table' then return end
+                            local speed = tonumber(event.attackSpeed)
+                            if not speed or speed <= 0 then return end
+                            hitregState.stockAttackSpeed = speed
+                            local fury = furyMultiplier()
+                            hitregState.stride = math.max(math.ceil((speed * fury - 0.019) * 60 - 0.001), 1)
+                            event.attackSpeed = 0
+                        end)
+                    end)
+                    if ok and swingConnection then HitregAdjuster:Clean(swingConnection) end
+
+                    local ok2, restoreConnection = pcall(function()
+                        return swordSwing:setPriority(300):connect(function(event)
+                            if not hitregState.enabled or type(event) ~= 'table' then return end
+                            if event.attackSpeed == 0 and hitregState.stockAttackSpeed then
+                                event.attackSpeed = hitregState.stockAttackSpeed
+                            end
+                        end)
+                    end)
+                    if ok2 and restoreConnection then HitregAdjuster:Clean(restoreConnection) end
+
+                    local ok3, swingRecord = pcall(function()
+                        return swordSwing:setPriority(500):connect(function(event)
+                            if event and type(event.isCancelled) == 'function' and not event:isCancelled() then
+                                hitregState.lastSwing = hitregClock()
+                            end
+                        end)
+                    end)
+                    if ok3 and swingRecord then HitregAdjuster:Clean(swingRecord) end
+                else
+                    warn('[DongJunV4] HitregAdjuster: ClientSyncEvents.SwordSwing unavailable')
+                end
+
+                HitregAdjuster:Clean(runService.Heartbeat:Connect(function(delta)
+                    hitregState.frame = math.min(delta * 2, math.max(delta, 0.01))
+                    if entitylib.isAlive and entitylib.character and entitylib.character.RootPart then
+                        hitregTrack(entitylib.character.RootPart.Position, hitregClock())
+                    end
+                end))
+                HitregAdjuster:Clean(vapeEvents.EntityDamageEvent.Event:Connect(function(damage)
+                    if damage.fromEntity ~= lplr.Character or damage.damageType ~= 0 or not damage.entityInstance then return end
+                    hitregConfirmTarget(damage.entityInstance)
+                end))
+            else
+                hitregState.enabled = false
+                hitregState.pending = nil
+                hitregState.pendingRequest = nil
+                if hitregState.hook and controller.sendServerRequest == hitregState.hook then
+                    controller.sendServerRequest = hitregState.originalSend
+                end
+                hitregState.hook = nil
+                hitregState.originalSend = nil
+            end
+        end
+    })
+    HitregSlider = HitregAdjuster:CreateSlider({
+        Name = 'Hitreg',
+        Min = 1,
+        Max = 36,
+        Default = 35,
+        Suffix = function(value)
+            return value == 1 and 'hit / 10s' or 'hits / 10s'
+        end,
+        Tooltip = 'Target hit rate from 1 to 36 per 10 seconds; server acceptance depends on BedWars timing.'
+    })
+
     local function getAttackDelay(meta)
-        local Speed = meta.sword and meta.sword.attackSpeed or 0.3
-        local Spacing = SwordTiming.Calculate(Speed, 'Dynamic', 49.55, 0, 35)
-        return quantize240(Spacing * furyMultiplier())
+        local speed = meta.sword and meta.sword.attackSpeed or 0.3
+        return hitregSpacing(speed)
     end
 
     local function markAttackResult(success)
     end
-
 	local function shouldContinueSwinging()
 		if not ContinueSwinging or not ContinueSwinging.Enabled then return false end
 		if not ContinueSwingTime or lastTargetTime <= 0 then return false end
