@@ -9614,25 +9614,26 @@ function mainapi:InitLiteUI()
 	end
 	self.LiteWindow = root
 	local activeLiteDrag = nil
-	local liteGradientTargets = {}
+	local liteAccentObjects = {}
 	local liteAccentHue = self.LiteAccentHue or 0.46
-	local function liteAccentColors()
-		return Color3.fromHSV(liteAccentHue % 1, 0.78, 0.88), Color3.fromHSV((liteAccentHue + 0.13) % 1, 0.72, 1)
-	end
+	local liteAccentColor = self.LiteAccentColor or Color3.fromHSV(liteAccentHue, 0.78, 0.88)
 	local function registerLiteGradient(object)
 		if not object or not object:IsA('GuiObject') then return end
 		local gradient = object:FindFirstChildOfClass('UIGradient')
-		if not gradient then gradient = Instance.new('UIGradient'); gradient.Parent = object end
-		gradient.Rotation = 0
-		local first, second = liteAccentColors()
-		gradient.Color = ColorSequence.new(first, second)
-		liteGradientTargets[object] = gradient
-		return gradient
+		if gradient then gradient:Destroy() end
+		object.BackgroundColor3 = liteAccentColor
+		liteAccentObjects[object] = true
+		return nil
 	end
 	local function updateLiteGradientTheme()
-		local first, second = liteAccentColors()
-		for object, gradient in pairs(liteGradientTargets) do
-			if object and object.Parent and gradient and gradient.Parent then gradient.Color = ColorSequence.new(first, second) else liteGradientTargets[object] = nil end
+		for object in pairs(liteAccentObjects) do
+			if object and object.Parent then
+				local gradient = object:FindFirstChildOfClass('UIGradient')
+				if gradient then gradient:Destroy() end
+				object.BackgroundColor3 = liteAccentColor
+			else
+				liteAccentObjects[object] = nil
+			end
 		end
 	end
 	self.UpdateLiteTheme = updateLiteGradientTheme
@@ -9660,7 +9661,7 @@ function mainapi:InitLiteUI()
 				if obj and obj.Parent then
 					local gradient = obj:FindFirstChildOfClass('UIGradient')
 					if gradient then gradient:Destroy() end
-					liteGradientTargets[obj] = nil
+					liteAccentObjects[obj] = nil
 					obj.BackgroundColor3 = oldColor
 				end
 			end
@@ -10144,7 +10145,7 @@ function mainapi:InitLiteUI()
 	colorCaption.Size = UDim2.new(1, -24, 0, 22)
 	colorCaption.Position = UDim2.fromOffset(12, 118)
 	colorCaption.BackgroundTransparency = 1
-	colorCaption.Text = 'Accent gradient'
+	colorCaption.Text = 'Accent color'
 	colorCaption.TextColor3 = uipallet.Text
 	colorCaption.TextSize = 11
 	colorCaption.FontFace = uipallet.Font
@@ -10175,7 +10176,9 @@ function mainapi:InitLiteUI()
 	local hueDragging = false
 	local function setLiteHue(value)
 		liteAccentHue = value % 1
+		liteAccentColor = Color3.fromHSV(liteAccentHue, 0.78, 0.88)
 		self.LiteAccentHue = liteAccentHue
+		self.LiteAccentColor = liteAccentColor
 		hueKnob.Position = UDim2.new(liteAccentHue, 0, 0.5, 0)
 		updateLiteGradientTheme()
 	end
@@ -10541,22 +10544,34 @@ function mainapi:InitLiteUI()
 			original.Parent = settingsContent
 			original.Visible = true
 			original.Position = UDim2.fromOffset(0, 0)
-			local contentHeight = original.AbsoluteSize.Y
-			for _, descendant in ipairs(original:GetDescendants()) do
-				if descendant:IsA('UIListLayout') or descendant:IsA('UIGridLayout') then
-					contentHeight = math.max(contentHeight, descendant.AbsoluteContentSize.Y + 12)
-				end
-			end
-			for _, descendant in ipairs(original:GetChildren()) do
-				if descendant:IsA('GuiObject') and descendant.Visible then
-					contentHeight = math.max(contentHeight, descendant.Position.Y.Offset + descendant.Size.Y.Offset + 10)
-				end
-			end
-			original.Size = UDim2.new(1, -4, 0, math.max(300, contentHeight))
+			original.Size = UDim2.new(1, -4, 0, math.max(220, original.AbsoluteSize.Y))
 			original.BackgroundTransparency = 1
 			original.ZIndex = 77
 			for _, obj in ipairs(original:GetDescendants()) do
 				if obj:IsA('GuiObject') then obj.ZIndex = math.max(obj.ZIndex, 77) end
+			end
+			local function refreshLegacyContentHeight()
+				if not original or not original.Parent or activeSettingsName ~= name then return end
+				local measured = 0
+				for _, descendant in ipairs(original:GetDescendants()) do
+					if descendant:IsA('UIListLayout') or descendant:IsA('UIGridLayout') then
+						measured = math.max(measured, descendant.AbsoluteContentSize.Y)
+					end
+				end
+				for _, descendant in ipairs(original:GetChildren()) do
+					if descendant:IsA('GuiObject') and descendant.Visible then
+						measured = math.max(measured, descendant.Position.Y.Offset + descendant.AbsoluteSize.Y)
+					end
+				end
+				measured = math.max(measured, original.AbsoluteSize.Y, 220)
+				original.Size = UDim2.new(1, -4, 0, measured + 10)
+				settingsContent.CanvasSize = UDim2.fromOffset(0, measured + 18)
+			end
+			task.defer(refreshLegacyContentHeight)
+			for _, descendant in ipairs(original:GetDescendants()) do
+				if descendant:IsA('UIListLayout') or descendant:IsA('UIGridLayout') then
+					descendant:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function() task.defer(refreshLegacyContentHeight) end)
+				end
 			end
 			settingsContent.CanvasSize = UDim2.fromOffset(0, math.max(300, original.AbsoluteSize.Y + 10))
 		else
@@ -10838,7 +10853,7 @@ function mainapi:InitLiteUI()
 			if switchGradient then switchGradient.Transparency = NumberSequence.new(0) end
 		else
 			if switchGradient then switchGradient:Destroy() end
-			liteGradientTargets[card.Toggle] = nil
+			liteAccentObjects[card.Toggle] = nil
 		end
 		if card.StatusDot then
 			if enabled then
@@ -10848,7 +10863,7 @@ function mainapi:InitLiteUI()
 				card.StatusDot.BackgroundColor3 = color.Light(uipallet.Main, 0.22)
 				local dotGradient = card.StatusDot:FindFirstChildOfClass('UIGradient')
 				if dotGradient then dotGradient:Destroy() end
-				liteGradientTargets[card.StatusDot] = nil
+				liteAccentObjects[card.StatusDot] = nil
 			end
 		end
 		card.NameLabel.TextColor3 = enabled and uipallet.Text or color.Dark(uipallet.Text, 0.10)
@@ -11019,7 +11034,7 @@ function mainapi:InitLiteUI()
 				if not gradient then registerLiteGradient(button) end
 			else
 				if gradient then gradient:Destroy() end
-				liteGradientTargets[button] = nil
+				liteAccentObjects[button] = nil
 			end
 			local label = button:FindFirstChild('CategoryLabel')
 			local icon = button:FindFirstChild('CategoryIcon')
