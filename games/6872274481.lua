@@ -6400,6 +6400,17 @@ run(function()
                 runService.Heartbeat:Wait()
             until not hitregState.enabled
             hitregState.workerRunning = false
+            -- A request can arrive in the small window between the worker's
+            -- final queue check and clearing workerRunning. Restart once if
+            -- that happened, instead of leaving pendingRequest stranded.
+            local remaining = hitregState.pendingRequest
+            if remaining and hitregState.enabled then
+                task.defer(function()
+                    if hitregState.pendingRequest and hitregState.enabled and not hitregState.workerRunning then
+                        hitregQueue(hitregState.pendingRequest)
+                    end
+                end)
+            end
         end)
         return true
     end
